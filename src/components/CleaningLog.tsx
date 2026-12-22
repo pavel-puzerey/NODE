@@ -1,177 +1,252 @@
 import { useState } from 'react';
-import { Button } from '../components/ui/button';
-import { Input } from '../components/ui/input';
-import { Label } from '../components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
-import { Plus, Trash2, ChevronDown, ChevronUp, Wrench } from 'lucide-react';
+import { Button } from './ui/button';
+import { Input } from './ui/input';
+import { Label } from './ui/label';
+import { Trash2, ChevronDown, ChevronUp, Plus, Wrench } from 'lucide-react';
 import { Rifle } from '../types';
-
-interface CleaningEntry {
-  id: string;
-  date: string;
-  roundsSinceLast: string;
-  notes: string;
-}
-
-interface CleaningLogMap {
-  [rifleId: string]: CleaningEntry[];
-}
+import { useCleaningLog, CleaningEntry } from '../hooks/useSupabaseData';
 
 interface CleaningLogProps {
   rifles: Rifle[];
 }
 
-export function CleaningLog({ rifles }: CleaningLogProps) {
-  const [selectedRifleId, setSelectedRifleId] = useState('');
-  const [logMap, setLogMap] = useState<CleaningLogMap>({});
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [isAdding, setIsAdding] = useState(false);
-  const [formDate, setFormDate] = useState(new Date().toISOString().split('T')[0]);
-  const [formRounds, setFormRounds] = useState('');
-  const [formNotes, setFormNotes] = useState('');
+function formatDate(dateStr: string): string {
+  if (!dateStr) return '';
+  const [y, m, d] = dateStr.split('-');
+  if (!y || !m || !d) return dateStr;
+  const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+  return `${months[parseInt(m, 10) - 1]} ${parseInt(d, 10)}, ${y}`;
+}
 
-  const entries = selectedRifleId ? (logMap[selectedRifleId] || []).slice().reverse() : [];
+function getYear(dateStr: string): string {
+  return dateStr ? dateStr.slice(0, 4) : 'Unknown';
+}
+
+export function CleaningLog({ rifles }: CleaningLogProps) {
+  const [allEntries, setAllEntries, loading] = useCleaningLog();
+
+  const [selectedRifleId, setSelectedRifleId] = useState<string>(rifles[0]?.id || '');
+  const [expandedEntryId, setExpandedEntryId] = useState<string | null>(null);
+  const [collapsedYears, setCollapsedYears] = useState<Set<string>>(new Set());
+
+  // Add form state
+  const [adding, setAdding] = useState(false);
+  const [newDate, setNewDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newRounds, setNewRounds] = useState('');
+  const [newNotes, setNewNotes] = useState('');
+
+  const entries = allEntries
+    .filter(e => e.rifleId === selectedRifleId)
+    .sort((a, b) => b.date.localeCompare(a.date));
+
+  // Group by year
+  const byYear = entries.reduce<Record<string, CleaningEntry[]>>((acc, e) => {
+    const yr = getYear(e.date);
+    (acc[yr] = acc[yr] || []).push(e);
+    return acc;
+  }, {});
+  const years = Object.keys(byYear).sort((a, b) => parseInt(b) - parseInt(a));
+
+  const toggleYear = (yr: string) => {
+    setCollapsedYears(prev => {
+      const n = new Set(prev);
+      n.has(yr) ? n.delete(yr) : n.add(yr);
+      return n;
+    });
+  };
 
   const handleAdd = () => {
-    if (!selectedRifleId || !formDate) return;
-    const newEntry: CleaningEntry = {
-      id: Date.now().toString(),
-      date: formDate,
-      roundsSinceLast: formRounds,
-      notes: formNotes,
+    if (!newDate || !selectedRifleId) return;
+    const entry: CleaningEntry = {
+      id: crypto.randomUUID(),
+      userId: '',
+      rifleId: selectedRifleId,
+      date: newDate,
+      roundsSinceLast: newRounds.trim(),
+      notes: newNotes.trim(),
+      createdAt: new Date().toISOString(),
     };
-    setLogMap(prev => ({
-      ...prev,
-      [selectedRifleId]: [...(prev[selectedRifleId] || []), newEntry],
-    }));
-    setFormDate(new Date().toISOString().split('T')[0]);
-    setFormRounds('');
-    setFormNotes('');
-    setIsAdding(false);
+    setAllEntries(prev => [...prev, entry]);
+    setAdding(false);
+    setNewRounds('');
+    setNewNotes('');
+    setNewDate(new Date().toISOString().slice(0, 10));
   };
 
-  const handleDelete = (entryId: string) => {
-    if (!confirm('Delete this entry?')) return;
-    setLogMap(prev => ({
-      ...prev,
-      [selectedRifleId]: (prev[selectedRifleId] || []).filter(e => e.id !== entryId),
-    }));
+  const handleDelete = (id: string) => {
+    setAllEntries(prev => prev.filter(e => e.id !== id));
   };
 
-  const formatDate = (dateStr: string) => {
-    const [year, month, day] = dateStr.split('-');
-    const months = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-    return `${months[parseInt(month) - 1]} ${day}, ${year}`;
-  };
+  const selectedRifle = rifles.find(r => r.id === selectedRifleId);
 
   return (
     <div className="space-y-6">
-      <h2 className="text-2xl font-bold text-white">Cleaning Log</h2>
-
-      <div className="flex items-end gap-4">
-        <div className="space-y-2 flex-1 max-w-sm">
-          <Label className="text-slate-400 text-xs uppercase tracking-widest">Select Rifle</Label>
-          <Select value={selectedRifleId} onValueChange={v => { setSelectedRifleId(v); setIsAdding(false); }}>
-            <SelectTrigger className="bg-slate-900 border-slate-700 text-white">
-              <SelectValue placeholder="Choose a rifle…" />
-            </SelectTrigger>
-            <SelectContent className="bg-slate-900 border-slate-700">
-              {rifles.length === 0
-                ? <SelectItem value="_none" disabled className="text-slate-500">No rifles in inventory</SelectItem>
-                : rifles.map(r => (
-                    <SelectItem key={r.id} value={r.id} className="text-white">
-                      {r.caliber} — {r.action}
-                    </SelectItem>
-                  ))
-              }
-            </SelectContent>
-          </Select>
-        </div>
-        {selectedRifleId && !isAdding && (
-          <Button onClick={() => setIsAdding(true)} className="bg-amber-600 hover:bg-amber-700 text-white">
-            <Plus className="w-4 h-4 mr-2" />Log Cleaning
-          </Button>
-        )}
+      <div>
+        <h2 className="text-2xl font-bold text-white">Cleaning Log</h2>
       </div>
 
-      {!selectedRifleId && (
+      {/* Rifle tabs */}
+      {rifles.length > 0 && (
+        <div className="flex flex-wrap gap-2">
+          {rifles.map(r => (
+            <button
+              key={r.id}
+              onClick={() => setSelectedRifleId(r.id)}
+              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                selectedRifleId === r.id
+                  ? 'bg-amber-600 text-white'
+                  : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
+              }`}
+            >
+              {r.caliber} — {r.action}
+            </button>
+          ))}
+        </div>
+      )}
+
+      {rifles.length === 0 ? (
         <div className="text-center py-16 border-2 border-dashed border-slate-800 rounded-lg">
-          <Wrench className="w-12 h-12 mx-auto mb-3 text-slate-700" />
-          <p className="text-slate-500 text-sm">Select a rifle to view or log cleanings</p>
+          <Wrench className="w-10 h-10 mx-auto mb-3 text-slate-700" />
+          <p className="text-slate-500 text-sm">Add rifles in the Inventory module first</p>
         </div>
-      )}
-
-      {selectedRifleId && isAdding && (
-        <div className="p-4 bg-slate-900 border border-slate-700 rounded-md space-y-4">
-          <h3 className="text-sm font-semibold text-white">New Cleaning Entry</h3>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label className="text-slate-400 text-xs">Date</Label>
-              <Input type="date" value={formDate} onChange={e => setFormDate(e.target.value)} className="bg-slate-950 border-slate-700 text-white h-9" />
-            </div>
-            <div className="space-y-2">
-              <Label className="text-slate-400 text-xs">Rounds Since Last Cleaning</Label>
-              <Input type="number" value={formRounds} onChange={e => setFormRounds(e.target.value)} placeholder="e.g. 200" className="bg-slate-950 border-slate-700 text-white h-9" />
-            </div>
-            <div className="space-y-2 md:col-span-2">
-              <Label className="text-slate-400 text-xs">Notes</Label>
-              <Input value={formNotes} onChange={e => setFormNotes(e.target.value)} placeholder="Products used, bore condition, observations…" className="bg-slate-950 border-slate-700 text-white h-9" />
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <Button onClick={handleAdd} className="bg-amber-600 hover:bg-amber-700 text-white">Save Entry</Button>
-            <Button onClick={() => setIsAdding(false)} variant="outline" className="border-slate-600 text-slate-400 hover:text-white hover:bg-slate-800">Cancel</Button>
-          </div>
-        </div>
-      )}
-
-      {selectedRifleId && !isAdding && (
-        <div className="space-y-2">
-          {entries.length === 0 ? (
-            <div className="text-center py-12 border-2 border-dashed border-slate-800 rounded-lg">
-              <p className="text-slate-500 text-sm">No cleaning entries yet for this rifle</p>
+      ) : loading ? (
+        <p className="text-slate-500 text-sm">Loading…</p>
+      ) : (
+        <div className="space-y-4">
+          {/* Add entry form */}
+          {adding ? (
+            <div className="border border-slate-700 rounded-lg p-4 bg-slate-900 space-y-3">
+              <p className="text-sm font-semibold text-white">Log Cleaning — {selectedRifle?.caliber}</p>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label className="text-xs text-slate-400">Date</Label>
+                  <Input
+                    type="date"
+                    value={newDate}
+                    onChange={e => setNewDate(e.target.value)}
+                    className="bg-slate-800 border-slate-600 text-white h-9 text-sm"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs text-slate-400">Rounds Since Last Cleaning</Label>
+                  <Input
+                    type="number"
+                    min={0}
+                    value={newRounds}
+                    onChange={e => setNewRounds(e.target.value)}
+                    placeholder="e.g. 150"
+                    className="bg-slate-800 border-slate-600 text-white h-9 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs text-slate-400">Notes</Label>
+                <Input
+                  value={newNotes}
+                  onChange={e => setNewNotes(e.target.value)}
+                  placeholder="Solvent used, patches to clear, observations…"
+                  className="bg-slate-800 border-slate-600 text-white h-9 text-sm"
+                />
+              </div>
+              <div className="flex gap-2 justify-end">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setAdding(false)}
+                  className="text-slate-400 hover:text-white"
+                >
+                  Cancel
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={handleAdd}
+                  disabled={!newDate}
+                  className="bg-amber-600 hover:bg-amber-700 text-white disabled:opacity-40"
+                >
+                  Save
+                </Button>
+              </div>
             </div>
           ) : (
-            entries.map(entry => (
-              <div key={entry.id} className="bg-slate-900 border border-slate-800 rounded-md overflow-hidden">
+            <button
+              onClick={() => setAdding(true)}
+              className="w-full flex items-center justify-center gap-2 py-3 border-2 border-dashed border-slate-700 rounded-lg text-slate-500 hover:text-white hover:border-slate-500 transition-colors text-sm font-medium"
+            >
+              <Plus className="w-4 h-4" />
+              Log Cleaning
+            </button>
+          )}
+
+          {/* Entries grouped by year */}
+          {years.length === 0 ? (
+            <div className="text-center py-10 text-slate-600 text-sm">
+              No cleanings logged yet for this rifle.
+            </div>
+          ) : (
+            years.map(yr => (
+              <div key={yr} className="border border-slate-800 rounded-lg overflow-hidden">
                 <button
-                  className="w-full flex items-center justify-between p-3 hover:bg-slate-800 transition-colors text-left"
-                  onClick={() => setExpandedId(expandedId === entry.id ? null : entry.id)}
+                  onClick={() => toggleYear(yr)}
+                  className="w-full flex items-center justify-between px-4 py-2.5 bg-slate-900 hover:bg-slate-800 transition-colors text-left"
                 >
-                  <div className="flex items-center gap-4">
-                    <span className="text-xs font-bold font-mono px-2 py-0.5 rounded border" style={{ color: '#f59e0b', borderColor: 'rgba(245,158,11,0.3)', backgroundColor: 'rgba(245,158,11,0.05)' }}>
-                      {formatDate(entry.date)}
-                    </span>
-                    {entry.roundsSinceLast && <span className="text-xs text-slate-500">{entry.roundsSinceLast} rounds since last</span>}
-                    {entry.notes && <span className="text-xs text-slate-600 truncate max-w-xs hidden md:block">{entry.notes}</span>}
-                  </div>
+                  <span className="text-xs font-bold text-slate-400 uppercase tracking-widest">{yr}</span>
                   <div className="flex items-center gap-2">
-                    <button onClick={e => { e.stopPropagation(); handleDelete(entry.id); }} className="p-1 text-slate-600 hover:text-red-400 transition-colors">
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                    {expandedId === entry.id ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+                    <span className="text-xs text-slate-600">{byYear[yr].length} session{byYear[yr].length !== 1 ? 's' : ''}</span>
+                    {collapsedYears.has(yr)
+                      ? <ChevronDown className="w-3.5 h-3.5 text-slate-600" />
+                      : <ChevronUp className="w-3.5 h-3.5 text-slate-600" />}
                   </div>
                 </button>
-                {expandedId === entry.id && (
-                  <div className="px-4 pb-4 pt-2 border-t border-slate-800 space-y-3">
-                    <div className="grid grid-cols-2 gap-4 text-xs">
-                      <div>
-                        <span className="text-slate-600 block mb-0.5 uppercase tracking-widest">Date</span>
-                        <span className="text-white">{formatDate(entry.date)}</span>
+
+                {!collapsedYears.has(yr) && (
+                  <div className="divide-y divide-slate-800">
+                    {byYear[yr].map(entry => (
+                      <div key={entry.id}>
+                        <button
+                          className="w-full flex items-center justify-between px-4 py-3 hover:bg-slate-900 transition-colors text-left"
+                          onClick={() => setExpandedEntryId(expandedEntryId === entry.id ? null : entry.id)}
+                        >
+                          <div className="flex items-center gap-3">
+                            <Wrench className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
+                            <span className="text-sm font-medium text-white">{formatDate(entry.date)}</span>
+                            {entry.roundsSinceLast && (
+                              <span className="text-xs text-slate-500 font-mono">{entry.roundsSinceLast} rds</span>
+                            )}
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={e => { e.stopPropagation(); handleDelete(entry.id); }}
+                              className="p-1 text-slate-700 hover:text-red-400 transition-colors"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                            {expandedEntryId === entry.id
+                              ? <ChevronUp className="w-3.5 h-3.5 text-slate-600" />
+                              : <ChevronDown className="w-3.5 h-3.5 text-slate-600" />}
+                          </div>
+                        </button>
+
+                        {expandedEntryId === entry.id && (
+                          <div className="px-4 pb-4 pt-1 bg-slate-950 space-y-2">
+                            {entry.roundsSinceLast && (
+                              <p className="text-xs text-slate-400">
+                                <span className="font-semibold text-slate-300">Rounds since last cleaning:</span>{' '}
+                                {entry.roundsSinceLast}
+                              </p>
+                            )}
+                            {entry.notes && (
+                              <p className="text-xs text-slate-400">
+                                <span className="font-semibold text-slate-300">Notes:</span>{' '}
+                                {entry.notes}
+                              </p>
+                            )}
+                            {!entry.roundsSinceLast && !entry.notes && (
+                              <p className="text-xs text-slate-600 italic">No additional details</p>
+                            )}
+                          </div>
+                        )}
                       </div>
-                      {entry.roundsSinceLast && (
-                        <div>
-                          <span className="text-slate-600 block mb-0.5 uppercase tracking-widest">Rounds Since Last</span>
-                          <span className="text-white">{entry.roundsSinceLast}</span>
-                        </div>
-                      )}
-                    </div>
-                    {entry.notes && (
-                      <div className="text-xs">
-                        <span className="text-slate-600 block mb-0.5 uppercase tracking-widest">Notes</span>
-                        <p className="text-slate-300">{entry.notes}</p>
-                      </div>
-                    )}
+                    ))}
                   </div>
                 )}
               </div>

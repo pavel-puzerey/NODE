@@ -88,7 +88,7 @@ const LoadForm = ({ data, onChange }: LoadFormProps) => (
       </div>
 
       <div className="space-y-1">
-        <Label className="text-slate-400 text-xs">Seating Depth (in)</Label>
+        <Label className="text-slate-400 text-xs">Seating Depth (in) <span className="text-slate-600">bullet base → case mouth</span></Label>
         <Input 
           type="number"
           step="0.001"
@@ -96,6 +96,30 @@ const LoadForm = ({ data, onChange }: LoadFormProps) => (
           onChange={(e) => onChange('seatingDepthIn', parseFloat(e.target.value))}
           className="bg-slate-950 border-slate-700 text-white" 
           placeholder="0.002" 
+        />
+      </div>
+
+      <div className="space-y-1">
+        <Label className="text-slate-400 text-xs">Distance from Lands (in)</Label>
+        <Input 
+          type="number"
+          step="0.001"
+          value={(data as any).distanceFromLands || ''} 
+          onChange={(e) => onChange('distanceFromLands' as any, parseFloat(e.target.value))}
+          className="bg-slate-950 border-slate-700 text-white" 
+          placeholder="0.020" 
+        />
+      </div>
+
+      <div className="space-y-1">
+        <Label className="text-slate-400 text-xs">CBTO (in) <span className="text-slate-600">cartridge base to ogive</span></Label>
+        <Input 
+          type="number"
+          step="0.001"
+          value={(data as any).cbto || ''} 
+          onChange={(e) => onChange('cbto' as any, parseFloat(e.target.value))}
+          className="bg-slate-950 border-slate-700 text-white" 
+          placeholder="1.680" 
         />
       </div>
 
@@ -137,6 +161,7 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editForm, setEditForm] = useState<Partial<Load>>({});
+  const [sortBy, setSortBy] = useState<'charge' | 'depth'>('charge');
   const [newLoad, setNewLoad] = useState<Partial<Load>>({
     bulletId: '',
     caseId: '',
@@ -145,6 +170,8 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
     charge: 0,
     oal: 0,
     seatingDepthIn: 0,
+    distanceFromLands: 0,
+    cbto: 0,
     neckTensionIn: 0,
     notes: '',
   });
@@ -165,6 +192,8 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
       charge: newLoad.charge,
       oal: newLoad.oal || 0,
       seatingDepthIn: newLoad.seatingDepthIn || 0,
+      distanceFromLands: (newLoad as any).distanceFromLands || 0,
+      cbto: (newLoad as any).cbto || 0,
       neckTensionIn: newLoad.neckTensionIn || 0,
       notes: newLoad.notes,
       createdAt: new Date().toISOString(),
@@ -179,6 +208,8 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
       charge: 0,
       oal: 0,
       seatingDepthIn: 0,
+      distanceFromLands: 0,
+      cbto: 0,
       neckTensionIn: 0,
       notes: '',
     });
@@ -291,6 +322,20 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
       )}
 
       <div className="space-y-3">
+        {/* Sort toggle */}
+        {loads.length > 0 && (
+          <div className="flex items-center gap-2">
+            <span className="text-xs text-slate-500">Sort by:</span>
+            <button
+              onClick={() => setSortBy('charge')}
+              className={`text-xs px-2.5 py-1 rounded border transition-colors ${sortBy === 'charge' ? 'border-amber-500 text-amber-400 bg-amber-900/20' : 'border-slate-700 text-slate-500 hover:border-slate-500'}`}
+            >Charge weight</button>
+            <button
+              onClick={() => setSortBy('depth')}
+              className={`text-xs px-2.5 py-1 rounded border transition-colors ${sortBy === 'depth' ? 'border-amber-500 text-amber-400 bg-amber-900/20' : 'border-slate-700 text-slate-500 hover:border-slate-500'}`}
+            >CBTO</button>
+          </div>
+        )}
         {(() => {
           const bulletGroups = new Map<string, Load[]>();
           loads.forEach(load => {
@@ -300,6 +345,10 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
           });
           return Array.from(bulletGroups.entries()).map(([bullet, bulletLoads]) => {
             const isOpen = expandedBullets.has(bullet);
+            const sorted = [...bulletLoads].sort((a, b) => {
+              if (sortBy === 'depth') return ((a as any).cbto || 0) - ((b as any).cbto || 0);
+              return (a.charge || 0) - (b.charge || 0);
+            });
             return (
               <div key={bullet} className="border border-slate-800 rounded-lg overflow-hidden">
                 <button
@@ -314,7 +363,7 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
                 </button>
                 {isOpen && (
                   <div className="divide-y divide-slate-800/50">
-                    {bulletLoads.map((load) => (
+                    {sorted.map((load) => (
                       <div key={load.id}>
                         {editingId === load.id ? (
                           <div className="p-4 bg-slate-900 border-l-2 border-amber-600 space-y-4">
@@ -354,6 +403,8 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
                                 {load.primerId && <div><span className="text-slate-500 block text-xs mb-0.5">Primer</span><span className="text-white">{load.primerId}</span></div>}
                                 {load.oal ? <div><span className="text-slate-500 block text-xs mb-0.5">OAL</span><span className="text-white">{load.oal}"</span></div> : null}
                                 {load.seatingDepthIn ? <div><span className="text-slate-500 block text-xs mb-0.5">Seating Depth</span><span className="text-white">{load.seatingDepthIn}"</span></div> : null}
+                                {(load as any).distanceFromLands ? <div><span className="text-slate-500 block text-xs mb-0.5">Dist. from Lands</span><span className="text-white">{(load as any).distanceFromLands}"</span></div> : null}
+                                {(load as any).cbto ? <div><span className="text-slate-500 block text-xs mb-0.5">CBTO</span><span className="text-white">{(load as any).cbto}"</span></div> : null}
                                 {load.neckTensionIn ? <div><span className="text-slate-500 block text-xs mb-0.5">Neck Tension</span><span className="text-white">{load.neckTensionIn}"</span></div> : null}
                                 {load.notes && <div className="col-span-2 md:col-span-4"><span className="text-slate-500 block text-xs mb-0.5">Notes</span><span className="text-slate-300 italic">{load.notes}</span></div>}
                               </div>

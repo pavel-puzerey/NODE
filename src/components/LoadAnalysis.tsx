@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useEffect } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/card';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ScatterChart, Scatter, ZAxis, ReferenceLine, Legend } from 'recharts';
@@ -13,11 +13,13 @@ interface LoadAnalysisProps {
 }
 
 const PLOT_OPTIONS = [
-  { id: 'velocity_trend',  label: 'Velocity Trend' },
-  { id: 'velocity_trace',  label: 'Shot Velocity Trace' },
-  { id: 'perf_matrix',     label: 'Load Performance Matrix' },
-  { id: 'accuracy_node',   label: 'Accuracy Node' },
-  { id: 'vel_consistency', label: 'Velocity Consistency' },
+  { id: 'velocity_trend',    label: 'Velocity Trend' },
+  { id: 'velocity_trace',   label: 'Shot Velocity Trace' },
+  { id: 'perf_matrix',      label: 'Load Performance Matrix' },
+  { id: 'accuracy_node',    label: 'Accuracy Node' },
+  { id: 'vel_consistency',  label: 'Velocity Consistency' },
+  { id: 'depth_accuracy',   label: 'Group Size vs. Seating Depth' },
+  { id: 'depth_velocity',   label: 'Velocity SD vs. Seating Depth' },
 ];
 
 export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysisProps) {
@@ -29,10 +31,23 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
   const [visiblePlots, setVisiblePlots] = useState<Set<string>>(new Set());
   const [plotMenuOpen, setPlotMenuOpen] = useState(false);
   const [groupMenuOpen, setGroupMenuOpen] = useState(false);
+  const plotMenuRef = useRef<HTMLDivElement>(null);
+  const groupMenuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function handleClickOutside(e: MouseEvent) {
+      if (plotMenuRef.current && !plotMenuRef.current.contains(e.target as Node)) setPlotMenuOpen(false);
+      if (groupMenuRef.current && !groupMenuRef.current.contains(e.target as Node)) setGroupMenuOpen(false);
+    }
+    document.addEventListener('mousedown', handleClickOutside);
+    return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, []);
   const [velThreshold, setVelThreshold] = useState('');
   const [groupThreshold, setGroupThreshold] = useState('');
   const [accuracyUnit, setAccuracyUnit] = useState<'in' | 'moa'>('in');
   const [matrixUnit, setMatrixUnit] = useState<'in' | 'moa'>('in');
+  const [matrixMetric, setMatrixMetric] = useState<'groupSize' | 'meanRadius'>('groupSize');
+  const [nodeMetric, setNodeMetric] = useState<'groupSize' | 'meanRadius'>('groupSize');
   const [matrixYMin, setMatrixYMin] = useState('');
   const [matrixYMax, setMatrixYMax] = useState('');
   const [matrixYStep, setMatrixYStep] = useState('');
@@ -54,12 +69,33 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
     const allGroups = rifleSessions.flatMap(s => s.groups.filter(g => !excludedGroupIds.includes(g.id)));
     if (allGroups.length === 0) return null;
     const totalGroups = allGroups.length;
-    const validGroups = allGroups.filter(g => g.groupSize > 0);
-    const bestGroupSize = validGroups.length > 0 ? Math.min(...validGroups.map(g => g.groupSize)) : 0;
     const totalVelSd = allGroups.reduce((sum, g) => sum + g.velocitySd, 0);
     const avgVelSd = totalVelSd / allGroups.length;
-    return { totalGroups, bestGroupSize, avgVelSd };
-  }, [selectedRifleId, sessions, excludedSessionIds, excludedGroupIds]);
+    // Find the best group and its parent session's load
+    let bestGroupSize = 0;
+    let bestLoad: Load | undefined;
+    let bestSize = Infinity;
+    rifleSessions.forEach(s => {
+      s.groups.filter(g => !excludedGroupIds.includes(g.id) && g.groupSize > 0).forEach(g => {
+        if (g.groupSize < bestSize) {
+          bestSize = g.groupSize;
+          bestLoad = loads.find(l => l.id === s.loadId);
+        }
+      });
+    });
+    bestGroupSize = bestSize === Infinity ? 0 : bestSize;
+    // Average group size (groups with a recorded size only)
+    const sized = allGroups.filter(g => g.groupSize > 0);
+    const avgGroupSize = sized.length > 0 ? sized.reduce((sum, g) => sum + g.groupSize, 0) / sized.length : 0;
+    // Average velocity ES (uses stored ES, or max-min of the shot velocities when ES is missing)
+    const esVals = allGroups.map(g => {
+      if (g.velocityEs > 0) return g.velocityEs;
+      const vels = (g as any).velocities as number[] | undefined;
+      return vels && vels.length > 1 ? Math.max(...vels) - Math.min(...vels) : 0;
+    }).filter(v => v > 0);
+    const avgVelEs = esVals.length > 0 ? esVals.reduce((a, b) => a + b, 0) / esVals.length : 0;
+    return { totalGroups, bestGroupSize, avgVelSd, avgGroupSize, avgVelEs, bestLoad };
+  }, [selectedRifleId, sessions, loads, excludedSessionIds, excludedGroupIds]);
 
   const chartData = useMemo(() => {
     if (!selectedRifleId) return [];
@@ -67,10 +103,12 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
     const loadMap = new Map<string, any>();
     rifleSessions.forEach(session => {
       const meta = getSessionMeta(session);
-      if (!loadMap.has(meta.key)) loadMap.set(meta.key, { charge: meta.charge, totalGroupSize: 0, groupCount: 0, totalVelSd: 0, velCount: 0, loadName: meta.label } as any);
+      if (!loadMap.has(meta.key)) loadMap.set(meta.key, { charge: meta.charge, totalGroupSize: 0, groupCount: 0, totalMeanRadius: 0, mrCount: 0, totalVelSd: 0, velCount: 0, loadName: meta.label } as any);
       const data = loadMap.get(meta.key)!;
       session.groups.filter(g => !excludedGroupIds.includes(g.id)).forEach(group => {
         if (group.groupSize > 0) { data.totalGroupSize += group.groupSize; data.groupCount++; }
+        const mr = (group as any).meanRadius;
+        if (mr && mr > 0) { data.totalMeanRadius += mr; data.mrCount++; }
         const vels = (group as any).velocities as number[] | undefined;
         const sdToUse = group.velocitySd > 0 ? group.velocitySd : (() => {
           if (!vels || vels.length < 2) return 0;
@@ -81,7 +119,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
       });
     });
     return Array.from(loadMap.values())
-      .map((item: any) => ({ charge: item.charge, label: item.loadName, avgGroupSize: item.groupCount > 0 ? item.totalGroupSize / item.groupCount : 0, avgVelSd: item.velCount > 0 ? item.totalVelSd / item.velCount : 0, shots: item.groupCount || item.velCount }))
+      .map((item: any) => ({ charge: item.charge, label: item.loadName, avgGroupSize: item.groupCount > 0 ? item.totalGroupSize / item.groupCount : 0, avgMeanRadius: item.mrCount > 0 ? item.totalMeanRadius / item.mrCount : 0, avgVelSd: item.velCount > 0 ? item.totalVelSd / item.velCount : 0, shots: item.groupCount || item.velCount }))
       .filter((item: any) => item.avgVelSd > 0 || item.avgGroupSize > 0)
       .sort((a, b) => a.charge - b.charge);
   }, [selectedRifleId, sessions, loads, excludedSessionIds, excludedGroupIds]);
@@ -92,8 +130,43 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
     const loadMap = new Map<string, any>();
     rifleSessions.forEach(session => {
       const meta = getSessionMeta(session);
-      if (!loadMap.has(meta.key)) loadMap.set(meta.key, { totalGroupSize: 0, groupCount: 0, totalVelSd: 0, velCount: 0, charge: meta.charge, label: meta.label } as any);
+      if (!loadMap.has(meta.key)) loadMap.set(meta.key, { totalGroupSize: 0, groupCount: 0, totalMeanRadius: 0, mrCount: 0, totalVelSd: 0, velCount: 0, charge: meta.charge, label: meta.label } as any);
       const data = loadMap.get(meta.key)!;
+      session.groups.filter(g => !excludedGroupIds.includes(g.id)).forEach(group => {
+        if (group.groupSize > 0) { data.totalGroupSize += group.groupSize; data.groupCount++; }
+        const mr = (group as any).meanRadius;
+        if (mr && mr > 0) { data.totalMeanRadius += mr; data.mrCount++; }
+        const vels = (group as any).velocities as number[] | undefined;
+        const sdToUse = group.velocitySd > 0 ? group.velocitySd : (() => {
+          if (!vels || vels.length < 2) return 0;
+          const mean = vels.reduce((a: number, b: number) => a + b, 0) / vels.length;
+          return Math.sqrt(vels.reduce((a: number, b: number) => a + Math.pow(b - mean, 2), 0) / (vels.length - 1));
+        })();
+        if (sdToUse > 0) { data.totalVelSd += sdToUse; data.velCount++; }
+      });
+    });
+    return Array.from(loadMap.values())
+      .map((item: any) => ({
+        name: item.label || `${item.charge}gr`,
+        x: item.velCount > 0 ? Number((item.totalVelSd / item.velCount).toFixed(2)) : 0,
+        y: item.groupCount > 0 ? Number((item.totalGroupSize / item.groupCount).toFixed(4)) : 0,
+        yMr: item.mrCount > 0 ? Number((item.totalMeanRadius / item.mrCount).toFixed(4)) : 0,
+        z: Math.max(item.groupCount, item.mrCount),
+        mrCount: item.mrCount,
+      }))
+      .filter((item: any) => item.z > 0 || item.mrCount > 0);
+  }, [selectedRifleId, sessions, loads, excludedSessionIds, excludedGroupIds]);
+
+  const depthChartData = useMemo(() => {
+    if (!selectedRifleId) return [];
+    const rifleSessions = sessions.filter(s => s.rifleId === selectedRifleId && !excludedSessionIds.includes(s.id));
+    const depthMap = new Map<number, { totalGroupSize: number; groupCount: number; totalVelSd: number; velCount: number; label: string }>();
+    rifleSessions.forEach(session => {
+      const load = loads.find(l => l.id === session.loadId);
+      const depth = (load as any)?.distanceFromLands;
+      if (!depth || depth <= 0) return; // skip loads without depth data
+      if (!depthMap.has(depth)) depthMap.set(depth, { totalGroupSize: 0, groupCount: 0, totalVelSd: 0, velCount: 0, label: `${depth}"` });
+      const data = depthMap.get(depth)!;
       session.groups.filter(g => !excludedGroupIds.includes(g.id)).forEach(group => {
         if (group.groupSize > 0) { data.totalGroupSize += group.groupSize; data.groupCount++; }
         const vels = (group as any).velocities as number[] | undefined;
@@ -105,9 +178,14 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
         if (sdToUse > 0) { data.totalVelSd += sdToUse; data.velCount++; }
       });
     });
-    return Array.from(loadMap.values())
-      .map((item: any) => ({ name: item.label || `${item.charge}gr`, x: item.velCount > 0 ? Number((item.totalVelSd / item.velCount).toFixed(2)) : 0, y: item.groupCount > 0 ? Number((item.totalGroupSize / item.groupCount).toFixed(4)) : 0, z: item.groupCount }))
-      .filter((item: any) => item.z > 0);
+    return Array.from(depthMap.entries())
+      .map(([depth, d]) => ({
+        depth,
+        label: `${depth}"`,
+        avgGroupSize: d.groupCount > 0 ? Number((d.totalGroupSize / d.groupCount).toFixed(4)) : 0,
+        avgVelSd: d.velCount > 0 ? Number((d.totalVelSd / d.velCount).toFixed(2)) : 0,
+      }))
+      .sort((a, b) => a.depth - b.depth);
   }, [selectedRifleId, sessions, loads, excludedSessionIds, excludedGroupIds]);
 
   const velTrendData = useMemo(() => {
@@ -201,9 +279,12 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
     const magnitude = Math.pow(10, Math.floor(Math.log10(rawStep)));
     const step = Math.ceil(rawStep / magnitude) * magnitude;
     const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+    // Determine decimal places from step size to avoid float precision artifacts
+    const decimals = Math.max(0, -Math.floor(Math.log10(step)));
+    const round = (v: number) => parseFloat(v.toFixed(decimals));
     const ticks: number[] = [];
-    for (let t = lo; t <= hi + step * 0.001; t = Math.round((t + step) * 10000) / 10000) ticks.push(t);
-    return { domain: [lo, hi] as [number, number], ticks };
+    for (let t = lo; t <= hi + step * 0.001; t += step) ticks.push(round(t));
+    return { domain: [round(lo), round(hi)] as [number, number], ticks };
   };
 
   // Convert group size inches → MOA using session distances
@@ -296,7 +377,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                       </button>
                       <button onClick={() => setExpandedFilterDateKey(isExpanded ? null : dateKey)} className="flex items-center gap-2 flex-1 text-left px-2">
                         <span className="text-xs font-semibold text-white">{dateLabel}</span>
-                        <span className="text-xs text-slate-500">{dateSessions.length} {dateSessions.length === 1 ? 'session' : 'sessions'} · {totalGroups} groups</span>
+                        <span className="text-xs text-slate-500"> {totalGroups} groups</span>
                       </button>
                       <button onClick={() => setExpandedFilterDateKey(isExpanded ? null : dateKey)} className="text-slate-500">
                         {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
@@ -352,11 +433,12 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
             <Card className="bg-slate-900 border-slate-800 card-tactical">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
                 <CardTitle className="text-sm font-medium text-slate-400">Total Groups</CardTitle>
-                <Target className="h-4 w-4 text-amber-400" />
               </CardHeader>
               <CardContent>
                 <div className="stat-readout">{rifleStats.totalGroups}</div>
-                <p className="text-xs text-slate-500 mt-1">Groups logged for this rifle</p>
+                <div className="mt-2 pt-2 border-t border-slate-800">
+                  <p className="text-xs text-slate-400"><span className="text-slate-600">Average group size:</span> {rifleStats.avgGroupSize > 0 ? `${rifleStats.avgGroupSize.toFixed(4)}"` : '--'}</p>
+                </div>
               </CardContent>
             </Card>
             <Card className="bg-slate-900 border-slate-800 card-tactical">
@@ -365,22 +447,36 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
               </CardHeader>
               <CardContent>
                 <div className="stat-readout">{rifleStats.bestGroupSize > 0 ? `${rifleStats.bestGroupSize.toFixed(4)}"` : '--'}</div>
-                <p className="text-xs text-slate-500 mt-1">Smallest group recorded</p>
+                {rifleStats.bestLoad && (
+                  <div className="mt-2 pt-2 border-t border-slate-800 space-y-0.5">
+                    {selectedRifle?.caliber && (
+                      <p className="text-xs text-slate-400"><span className="text-slate-600">Caliber:</span> {selectedRifle.caliber}</p>
+                    )}
+                    {rifleStats.bestLoad.bulletId && (
+                      <p className="text-xs text-slate-400"><span className="text-slate-600">Bullet:</span> {rifleStats.bestLoad.bulletId}{(rifleStats.bestLoad as any).weight ? ` · ${(rifleStats.bestLoad as any).weight}gr` : ''}</p>
+                    )}
+                    {rifleStats.bestLoad.charge > 0 && (
+                      <p className="text-xs text-slate-400"><span className="text-slate-600">Charge:</span> {rifleStats.bestLoad.charge}gr</p>
+                    )}
+                  </div>
+                )}
               </CardContent>
             </Card>
             <Card className="bg-slate-900 border-slate-800 card-tactical">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-slate-400">Avg Velocity SD</CardTitle>
+                <CardTitle className="text-sm font-medium text-slate-400">Average Velocity SD</CardTitle>
               </CardHeader>
               <CardContent>
                 <div className="stat-readout">{rifleStats.avgVelSd > 0 ? `${rifleStats.avgVelSd.toFixed(1)}` : '--'}</div>
-                <p className="text-xs text-slate-500 mt-1">Average standard deviation</p>
+                <div className="mt-2 pt-2 border-t border-slate-800">
+                  <p className="text-xs text-slate-400"><span className="text-slate-600">Average velocity ES:</span> {rifleStats.avgVelEs > 0 ? `${rifleStats.avgVelEs.toFixed(1)} fps` : '--'}</p>
+                </div>
               </CardContent>
             </Card>
           </div>
 
           {/* Plot selector */}
-          <div className="relative">
+          <div className="relative" ref={plotMenuRef}>
             <button onClick={() => { setPlotMenuOpen((p: boolean) => !p); setGroupMenuOpen(false); }} className="flex items-center gap-2 text-xs font-semibold text-slate-300 hover:text-white border border-slate-600 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors">
               <span>Show Plots</span>
               {visiblePlots.size > 0 && <span className="bg-amber-600 text-slate-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full ml-1">{visiblePlots.size}</span>}
@@ -412,11 +508,12 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
           {/* ── Velocity Trend ── */}
           {visiblePlots.has('velocity_trend') && (
           <Card className="bg-slate-900 border-slate-800 card-tactical">
-            <CardHeader className="pb-2 pt-4 px-4">
+            <CardHeader className="pb-4 pt-4 px-4"><div style={{ maxWidth: 680, margin: "0 auto", width: "100%" }}>
               <CardTitle className="text-white text-base font-semibold">Velocity Trend</CardTitle>
               <CardDescription className="text-slate-400 text-xs">Individual shot velocities per charge</CardDescription>
-            </CardHeader>
-            <CardContent className="pb-4" style={{ paddingLeft: "8%", paddingRight: "8%" }}>
+            </div></CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div style={{ maxWidth: 680, margin: '0 auto'}}>
               <div className="flex items-center gap-1.5 mb-3">
                 <span className="text-xs text-slate-500 mr-1 whitespace-nowrap">Y:</span>
                 <input type="number" value={yMin} onChange={e => setYMin(e.target.value)} placeholder="Min" className="w-16 h-6 text-xs text-center font-mono bg-slate-950 border border-slate-700 rounded text-white placeholder-slate-600 focus:outline-none focus:border-amber-600" />
@@ -429,7 +526,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                 )}
               </div>
               {velTrendData.length === 0 ? (
-                <div style={{ height: 250 }} className="flex flex-col items-center justify-center text-center">
+                <div style={{ height: 200 }} className="flex flex-col items-center justify-center text-center">
                   <p className="text-slate-500 text-sm">No velocity data yet</p>
                   <p className="text-slate-600 text-xs mt-1">Upload a velocity file in Range Session</p>
                 </div>
@@ -489,6 +586,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                 <span><span className="inline-block w-3 h-3 rounded-full bg-amber-500 mr-1 align-middle opacity-70"></span>Individual shots</span>
                 <span><span className="inline-block w-3 h-3 rounded-full bg-blue-500 mr-1 align-middle"></span>Group mean</span>
               </div>
+              </div>{/* end maxWidth wrapper */}
             </CardContent>
           </Card>
           )}
@@ -496,19 +594,20 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
           {/* ── Shot Velocity Trace ── */}
           {visiblePlots.has('velocity_trace') && (
           <Card className="bg-slate-900 border-slate-800 card-tactical">
-            <CardHeader className="pb-2 pt-4 px-4">
+            <CardHeader className="pb-2 pt-4 px-4"><div style={{ maxWidth: 680, margin: "0 auto",  width: "100%" }}>
               <CardTitle className="text-white text-base font-semibold">Shot Velocity Trace</CardTitle>
               <CardDescription className="text-slate-400 text-xs">Velocity per shot within a group</CardDescription>
-            </CardHeader>
+            </div></CardHeader>
             <CardContent className="px-4 pb-4">
+              <div style={{ maxWidth: 680, margin: '0 auto' }}>
               {velTraceData.length === 0 ? (
-                <div style={{ height: 280 }} className="flex flex-col items-center justify-center text-center">
+                <div style={{ height: 200 }} className="flex flex-col items-center justify-center text-center">
                   <p className="text-slate-500 text-sm">No velocity trace data</p>
                   <p className="text-slate-600 text-xs mt-1">Upload a velocity file in Range Session</p>
                 </div>
               ) : (
                 <>
-                  <div className="relative mb-4">
+                  <div className="relative mb-4" ref={groupMenuRef}>
                     <button onClick={() => { setGroupMenuOpen((p: boolean) => !p); setPlotMenuOpen(false); }} className="flex items-center gap-2 text-xs font-semibold text-slate-300 hover:text-white border border-slate-600 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors">
                       <span>Show Groups</span>
                       {selectedTraceGroups.length > 0 && <span className="bg-amber-600 text-slate-900 text-[10px] font-bold px-1.5 py-0.5 rounded-full">{selectedTraceGroups.length}</span>}
@@ -535,7 +634,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                       </div>
                     )}
                   </div>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, margin: '0 auto', maxWidth: 720 }}>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                     <div style={{ flex: 1, minWidth: 0, height: 280 }}>
                       <ResponsiveContainer width="100%" height="100%">
                         <LineChart margin={{ top: 10, right: 10, bottom: 40, left: 60 }}>
@@ -607,6 +706,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                   </div>
                 </>
               )}
+              </div>{/* end maxWidth wrapper */}
             </CardContent>
           </Card>
           )}
@@ -614,15 +714,16 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
           {/* ── Load Performance Matrix ── */}
           {visiblePlots.has('perf_matrix') && (
           <Card className="bg-slate-900 border-slate-800 card-tactical">
-            <CardHeader className="pb-2 pt-4 px-4">
+            <CardHeader className="pb-2 pt-4 px-4"><div style={{ maxWidth: 680, margin: "0 auto", width: "100%" }}>
               <CardTitle className="text-white text-base font-semibold">Load Performance Matrix</CardTitle>
-              <CardDescription className="text-slate-400 text-xs">Group Size vs. Velocity Consistency</CardDescription>
-            </CardHeader>
+              <CardDescription className="text-slate-400 text-xs">{matrixMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} vs. Velocity Consistency</CardDescription>
+            </div></CardHeader>
             <CardContent className="px-4 pb-4">
-              {scatterData.length === 0 ? (
-                <div style={{ height: 240 }} className="flex flex-col items-center justify-center text-center">
+              <div style={{ maxWidth: 680, margin: '0 auto' }}>
+              {scatterData.filter((d: any) => matrixMetric === 'groupSize' ? d.y > 0 : d.yMr > 0).length === 0 ? (
+                <div style={{ height: 200 }} className="flex flex-col items-center justify-center text-center">
                   <p className="text-slate-500 text-sm">No data yet</p>
-                  <p className="text-slate-600 text-xs mt-1">Enter group sizes to populate this chart</p>
+                  <p className="text-slate-600 text-xs mt-1">{matrixMetric === 'groupSize' ? 'Enter group sizes' : 'Analyze target photos for Mean Radius'} to populate this chart</p>
                 </div>
               ) : (
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16 }}>
@@ -631,23 +732,26 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                       <ScatterChart margin={{ top: 10, right: 20, bottom: 40, left: 60 }}>
                         <CartesianGrid stroke="#334155" strokeDasharray="3 3" />
                         <XAxis type="number" dataKey="x" name="Velocity SD" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={{ stroke: "#334155", strokeWidth: 1 }} label={{ value: 'Velocity SD (fps)', position: 'insideBottom', offset: -10, fill: '#94a3b8' }} />
-                        <YAxis type="number" dataKey="y" name="Group Size" stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }} axisLine={{ stroke: "#334155", strokeWidth: 1 }} width={52}
+                        <YAxis type="number" dataKey="activeY" name={matrixMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }} axisLine={{ stroke: "#334155", strokeWidth: 1 }} width={52}
                           domain={(() => {
                             const mn2 = parseFloat(matrixYMin), mx2 = parseFloat(matrixYMax);
                             if (!isNaN(mn2) && !isNaN(mx2) && mx2 > mn2) return [mn2, mx2];
-                            const vals = scatterData.map((d: any) => d.y);
+                            const vals = scatterData
+                              .map((d: any) => matrixMetric === 'groupSize' ? d.y : d.yMr)
+                              .filter((v: number) => v > 0);
                             if (!vals.length) return [0, 1];
                             const mn = Math.min(...vals), mx = Math.max(...vals);
-                            const loI = Math.max(0, Math.floor(mn * 10 / 2) * 2);
-                            const hiI = Math.ceil(mx * 10 / 2) * 2 + 2;
-                            return [loI / 10, hiI / 10];
+                            const pad = (mx - mn) * 0.15 || 0.05;
+                            return [Math.max(0, mn - pad), mx + pad];
                           })()}
                           ticks={(() => {
                             const mn2 = parseFloat(matrixYMin), mx2 = parseFloat(matrixYMax), st2 = parseFloat(matrixYStep);
                             if (!isNaN(mn2) && !isNaN(mx2) && !isNaN(st2) && st2 > 0 && mx2 > mn2) {
                               const ticks = []; for (let t = mn2; t <= mx2 + 0.0001; t = Math.round((t + st2) * 1000) / 1000) ticks.push(t); return ticks;
                             }
-                            const vals = scatterData.map((d: any) => d.y);
+                            const vals = scatterData
+                              .map((d: any) => matrixMetric === 'groupSize' ? d.y : d.yMr)
+                              .filter((v: number) => v > 0);
                             if (!vals.length) return [];
                             const mn = Math.min(...vals), mx = Math.max(...vals);
                             const loI = Math.max(0, Math.floor(mn * 10 / 2) * 2);
@@ -656,8 +760,8 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                             for (let i = loI; i <= hiI; i += 2) ticks.push(i / 10);
                             return ticks;
                           })()}
-                          tickFormatter={(v: number) => matrixUnit === 'moa' ? (inchesToMoa(v, avgDistanceYards)?.toFixed(2) ?? v.toFixed(2)) : v.toFixed(2)}
-                          label={{ value: matrixUnit === 'moa' ? 'Group Size (MOA)' : 'Group Size (in)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }} />
+                          tickFormatter={(v: number) => matrixUnit === 'moa' ? (inchesToMoa(v, avgDistanceYards)?.toFixed(2) ?? v.toFixed(2)) : v.toFixed(3)}
+                          label={{ value: matrixUnit === 'moa' ? `${matrixMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} (MOA)` : `${matrixMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} (in)`, angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }} />
                         <ZAxis type="number" dataKey="z" range={[50, 300]} name="Groups" />
                         {velThreshold && !isNaN(parseFloat(velThreshold)) && (
                           <ReferenceLine x={parseFloat(velThreshold)} stroke="#22c55e" strokeWidth={2} strokeDasharray="4 2" />
@@ -665,13 +769,44 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                         {groupThreshold && !isNaN(parseFloat(groupThreshold)) && (
                           <ReferenceLine y={matrixUnit === 'moa' ? parseFloat(groupThreshold) * (avgDistanceYards / 100) * 1.0472 : parseFloat(groupThreshold)} stroke="#22c55e" strokeWidth={2} strokeDasharray="4 2" />
                         )}
-                        <Tooltip cursor={{ strokeDasharray: '3 3' }} content={({ payload }: any) => { if (!payload?.length) return null; const d = payload[0]?.payload; const yVal = matrixUnit === 'moa' ? (inchesToMoa(d?.y, avgDistanceYards)?.toFixed(2) ?? d?.y) : d?.y + '"'; return (<div style={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '8px 12px', fontSize: '12px' }}><p style={{ color: '#f59e0b', fontWeight: 600 }}>{d?.name}</p><p style={{ color: '#f8fafc' }}>Avg Vel SD: {d?.x} fps</p><p style={{ color: '#f8fafc' }}>Avg Group Size: {yVal}{matrixUnit === 'moa' ? ' MOA' : ''}</p><p style={{ color: '#94a3b8' }}>Groups: {d?.z}</p></div>); }} />
-                        <Scatter data={scatterData} fill="#a855f7" />
+                        <Tooltip cursor={{ strokeDasharray: '3 3' }} content={({ payload }: any) => {
+                          if (!payload?.length) return null;
+                          const d = payload[0]?.payload;
+                          const rawY = matrixMetric === 'groupSize' ? d?.y : d?.yMr;
+                          const yVal = matrixUnit === 'moa' ? (inchesToMoa(rawY, avgDistanceYards)?.toFixed(2) ?? rawY?.toFixed(3)) : rawY?.toFixed(3) + '"';
+                          const metricLabel = matrixMetric === 'groupSize' ? 'Avg Group Size' : 'Avg Mean Radius';
+                          return (
+                            <div style={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '8px 12px', fontSize: '12px' }}>
+                              <p style={{ color: '#f59e0b', fontWeight: 600 }}>{d?.name}</p>
+                              <p style={{ color: '#f8fafc' }}>Avg Vel SD: {d?.x} fps</p>
+                              <p style={{ color: '#f8fafc' }}>{metricLabel}: {yVal}{matrixUnit === 'moa' ? ' MOA' : ''}</p>
+                              <p style={{ color: '#94a3b8' }}>Groups: {d?.z}</p>
+                            </div>
+                          );
+                        }} />
+                        <Scatter
+                          data={scatterData
+                            .filter((d: any) => matrixMetric === 'groupSize' ? d.y > 0 : d.yMr > 0)
+                            .map((d: any) => ({ ...d, activeY: matrixMetric === 'groupSize' ? d.y : d.yMr }))}
+                          fill="#a855f7"
+                        />
                       </ScatterChart>
                     </ResponsiveContainer>
                   </div>
                   {/* Threshold controls + unit toggle */}
                   <div style={{ flexShrink: 0, width: 148, paddingTop: 8, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div>
+                      <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1.5">Metric</p>
+                      <div className="flex gap-1 bg-slate-950 border border-slate-700 rounded p-0.5">
+                        {([['groupSize', 'Group Size'], ['meanRadius', 'Mean Radius']] as const).map(([v, label]) => (
+                          <button key={v} onClick={() => setMatrixMetric(v)}
+                            className={`flex-1 py-0.5 rounded text-[10px] font-bold transition-colors ${matrixMetric === v ? 'text-slate-900' : 'text-slate-500 hover:text-white'}`}
+                            style={matrixMetric === v ? { backgroundColor: '#f59e0b' } : {}}>
+                            {label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
                     <div>
                       <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1.5">Y-axis unit</p>
                       <div className="flex gap-1 bg-slate-950 border border-slate-700 rounded p-0.5">
@@ -685,7 +820,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                       </div>
                     </div>
                     <div>
-                      <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Y range</p>
+                      <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Y-range</p>
                       <div className="flex flex-col gap-1">
                         <input type="number" value={matrixYMin} onChange={e => setMatrixYMin(e.target.value)} placeholder="Min"
                           className="w-full h-6 text-xs text-center font-mono bg-slate-950 border border-slate-700 rounded text-white placeholder-slate-600 focus:outline-none focus:border-amber-600" />
@@ -696,12 +831,12 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                       </div>
                     </div>
                     <div>
-                      <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Vel SD threshold</p>
+                      <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Velocity SD threshold</p>
                       <input type="number" value={velThreshold} onChange={e => setVelThreshold(e.target.value)} placeholder="fps"
                         className="w-full h-7 text-xs text-center font-mono bg-slate-950 border border-slate-700 rounded text-green-400 placeholder-slate-600 focus:outline-none focus:border-green-600" />
                     </div>
                     <div>
-                      <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">Group size threshold</p>
+                      <p className="text-[10px] text-slate-500 uppercase tracking-widest mb-1">{matrixMetric === 'groupSize' ? 'Group size' : 'Mean radius'} threshold</p>
                       <input type="number" value={groupThreshold} onChange={e => setGroupThreshold(e.target.value)} placeholder={matrixUnit === 'moa' ? 'MOA' : 'in'}
                         className="w-full h-7 text-xs text-center font-mono bg-slate-950 border border-slate-700 rounded text-green-400 placeholder-slate-600 focus:outline-none focus:border-green-600" />
                     </div>
@@ -720,6 +855,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                   </div>
                 </div>
               )}
+              </div>{/* end maxWidth wrapper */}
             </CardContent>
           </Card>
           )}
@@ -727,13 +863,24 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
           {/* ── Accuracy Node ── */}
           {visiblePlots.has('accuracy_node') && (
           <Card className="bg-slate-900 border-slate-800 card-tactical">
-            <CardHeader className="pb-2 pt-4 px-4">
+            <CardHeader className="pb-2 pt-4 px-4"><div style={{ maxWidth: 680, margin: "0 auto",  width: "100%" }}>
               <CardTitle className="text-white text-base font-semibold">Accuracy Node</CardTitle>
-              <CardDescription className="text-slate-400 text-xs">Group Size vs. Powder Charge</CardDescription>
-            </CardHeader>
+              <CardDescription className="text-slate-400 text-xs">{nodeMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} vs. Powder Charge</CardDescription>
+            </div></CardHeader>
             <CardContent className="px-4 pb-4">
-              <div className="flex items-center gap-2 mb-3">
-                <span className="text-xs text-slate-500">Y-axis:</span>
+              <div style={{ maxWidth: 680, margin: '0 auto' }}>
+              <div className="flex items-center gap-3 mb-3 flex-wrap">
+                <span className="text-xs text-slate-500">Metric:</span>
+                <div className="flex gap-1 bg-slate-950 border border-slate-700 rounded p-0.5">
+                  {([['groupSize', 'Group Size'], ['meanRadius', 'Mean Radius']] as const).map(([v, label]) => (
+                    <button key={v} onClick={() => setNodeMetric(v)}
+                      className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${nodeMetric === v ? 'text-slate-900' : 'text-slate-500 hover:text-white'}`}
+                      style={nodeMetric === v ? { backgroundColor: '#f59e0b' } : {}}>
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <span className="text-xs text-slate-500">Unit:</span>
                 <div className="flex gap-1 bg-slate-950 border border-slate-700 rounded p-0.5">
                   {(['in', 'moa'] as const).map(u => (
                     <button key={u} onClick={() => setAccuracyUnit(u)}
@@ -744,18 +891,31 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                   ))}
                 </div>
               </div>
-              {!chartData.some((d: any) => d.avgGroupSize > 0) ? (
-                <div style={{ height: 220 }} className="flex flex-col items-center justify-center text-center">
+              {!chartData.some((d: any) => nodeMetric === 'groupSize' ? d.avgGroupSize > 0 : d.avgMeanRadius > 0) ? (
+                <div style={{ height: 160 }} className="flex flex-col items-center justify-center text-center">
                   <p className="text-slate-500 text-sm">No data yet</p>
-                  <p className="text-slate-600 text-xs mt-1">Enter group sizes to populate this chart</p>
+                  <p className="text-slate-600 text-xs mt-1">{nodeMetric === 'groupSize' ? 'Enter group sizes' : 'Analyze target photos for Mean Radius'} to populate this chart</p>
                 </div>
               ) : (
                 <div style={{ display: 'block' }}>
-                  <div style={{ height: 220, width: 580, margin: '0 auto' }}>
+                  <div style={{ height: 220, width: '100%' }}>
                     <ResponsiveContainer width="100%" height="100%">
-                      <LineChart data={chartData.filter((d: any) => d.avgGroupSize > 0).map((d: any) => ({ ...d, displayGroupSize: accuracyUnit === 'moa' ? (inchesToMoa(d.avgGroupSize, avgDistanceYards) ?? d.avgGroupSize) : d.avgGroupSize }))} margin={{ top: 10, right: 60, bottom: 40, left: 60 }}>
+                      <LineChart
+                        data={chartData
+                          .filter((d: any) => nodeMetric === 'groupSize' ? d.avgGroupSize > 0 : d.avgMeanRadius > 0)
+                          .map((d: any) => {
+                            const rawVal = nodeMetric === 'groupSize' ? d.avgGroupSize : d.avgMeanRadius;
+                            const displayVal = accuracyUnit === 'moa' ? (inchesToMoa(rawVal, avgDistanceYards) ?? rawVal) : rawVal;
+                            return { ...d, displayVal };
+                          })}
+                        margin={{ top: 10, right: 60, bottom: 40, left: 60 }}>
                         <CartesianGrid vertical={false} horizontal={false} />
-                        {uniformTicks(chartData.filter((d: any) => d.avgGroupSize > 0).map((d: any) => accuracyUnit === 'moa' ? (inchesToMoa(d.avgGroupSize, avgDistanceYards) ?? d.avgGroupSize) : d.avgGroupSize)).ticks.map((t: number) => (
+                        {uniformTicks(chartData
+                          .filter((d: any) => nodeMetric === 'groupSize' ? d.avgGroupSize > 0 : d.avgMeanRadius > 0)
+                          .map((d: any) => {
+                            const rawVal = nodeMetric === 'groupSize' ? d.avgGroupSize : d.avgMeanRadius;
+                            return accuracyUnit === 'moa' ? (inchesToMoa(rawVal, avgDistanceYards) ?? rawVal) : rawVal;
+                          })).ticks.map((t: number) => (
                           <ReferenceLine key={t} y={t} stroke="#334155" strokeWidth={1} />
                         ))}
                         <XAxis dataKey="label" type="category" stroke="#94a3b8" fontSize={11}
@@ -766,18 +926,31 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                         />
                         <YAxis stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }}
                           axisLine={{ stroke: "#334155", strokeWidth: 1 }}
-                          domain={uniformTicks(chartData.filter((d: any) => d.avgGroupSize > 0).map((d: any) => accuracyUnit === 'moa' ? (inchesToMoa(d.avgGroupSize, avgDistanceYards) ?? d.avgGroupSize) : d.avgGroupSize)).domain}
-                          ticks={uniformTicks(chartData.filter((d: any) => d.avgGroupSize > 0).map((d: any) => accuracyUnit === 'moa' ? (inchesToMoa(d.avgGroupSize, avgDistanceYards) ?? d.avgGroupSize) : d.avgGroupSize)).ticks}
+                          domain={uniformTicks(chartData
+                            .filter((d: any) => nodeMetric === 'groupSize' ? d.avgGroupSize > 0 : d.avgMeanRadius > 0)
+                            .map((d: any) => {
+                              const rawVal = nodeMetric === 'groupSize' ? d.avgGroupSize : d.avgMeanRadius;
+                              return accuracyUnit === 'moa' ? (inchesToMoa(rawVal, avgDistanceYards) ?? rawVal) : rawVal;
+                            })).domain}
+                          ticks={uniformTicks(chartData
+                            .filter((d: any) => nodeMetric === 'groupSize' ? d.avgGroupSize > 0 : d.avgMeanRadius > 0)
+                            .map((d: any) => {
+                              const rawVal = nodeMetric === 'groupSize' ? d.avgGroupSize : d.avgMeanRadius;
+                              return accuracyUnit === 'moa' ? (inchesToMoa(rawVal, avgDistanceYards) ?? rawVal) : rawVal;
+                            })).ticks}
                           tickFormatter={(v: number) => accuracyUnit === 'moa' ? v.toFixed(2) : v.toFixed(3)} width={52}
-                          label={{ value: accuracyUnit === 'moa' ? 'Group Size (MOA)' : 'Group Size (in)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
+                          label={{ value: `${nodeMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} (${accuracyUnit === 'moa' ? 'MOA' : 'in'})`, angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
                         />
-                        <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }} formatter={(value: number) => [accuracyUnit === 'moa' ? `${value.toFixed(2)} MOA` : `${value.toFixed(3)}"`, 'Avg Group Size']} labelFormatter={(label: any) => `Charge value: ${label}`} />
-                        <Line type="monotone" dataKey="displayGroupSize" stroke="#d97706" strokeWidth={2} dot={{ fill: '#d97706', r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
+                        <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }}
+                          formatter={(value: number) => [accuracyUnit === 'moa' ? `${value.toFixed(2)} MOA` : `${value.toFixed(3)}"`, nodeMetric === 'groupSize' ? 'Avg Group Size' : 'Avg Mean Radius']}
+                          labelFormatter={(label: any) => `Charge value: ${label}`} />
+                        <Line type="monotone" dataKey="displayVal" stroke="#d97706" strokeWidth={2} dot={{ fill: '#d97706', r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
                 </div>
               )}
+              </div>{/* end maxWidth wrapper */}
             </CardContent>
           </Card>
           )}
@@ -785,13 +958,14 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
           {/* ── Velocity Consistency ── */}
           {visiblePlots.has('vel_consistency') && (
           <Card className="bg-slate-900 border-slate-800 card-tactical">
-            <CardHeader className="pb-2 pt-4 px-4">
+            <CardHeader className="pb-2 pt-4 px-4"><div style={{ maxWidth: 680, margin: "0 auto",  width: "100%" }}>
               <CardTitle className="text-white text-base font-semibold">Velocity Consistency</CardTitle>
               <CardDescription className="text-slate-400 text-xs">Velocity SD vs. Powder Charge</CardDescription>
-            </CardHeader>
-            <CardContent className="pb-4" style={{ paddingLeft: "8%", paddingRight: "8%" }}>
+            </div></CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div style={{ maxWidth: 680, margin: '0 auto' }}>
               {!chartData.some((d: any) => d.avgVelSd > 0) ? (
-                <div style={{ height: 220 }} className="flex flex-col items-center justify-center text-center">
+                <div style={{ height: 160 }} className="flex flex-col items-center justify-center text-center">
                   <p className="text-slate-500 text-sm">No data yet</p>
                   <p className="text-slate-600 text-xs mt-1">Upload velocity data to populate this chart</p>
                 </div>
@@ -811,7 +985,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                         domain={uniformTicks(chartData.filter((d: any) => d.avgVelSd > 0).map((d: any) => d.avgVelSd)).domain}
                         ticks={uniformTicks(chartData.filter((d: any) => d.avgVelSd > 0).map((d: any) => d.avgVelSd)).ticks}
                         width={52}
-                        label={{ value: 'Vel SD (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
+                        label={{ value: 'Velocity SD (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
                       />
                       <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }} formatter={(value: number) => [value.toFixed(1), 'Avg SD']} labelFormatter={(label: any) => `${label}`} />
                       <Line type="monotone" dataKey="avgVelSd" stroke="#3b82f6" strokeWidth={2} dot={{ fill: '#3b82f6', r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
@@ -819,6 +993,97 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                   </ResponsiveContainer>
                 </div>
               )}
+              </div>{/* end maxWidth wrapper */}
+            </CardContent>
+          </Card>
+          )}
+
+          {/* ── Group Size vs. Seating Depth ── */}
+          {visiblePlots.has('depth_accuracy') && (
+          <Card className="bg-slate-900 border-slate-800 card-tactical">
+            <CardHeader className="pb-2 pt-4 px-4"><div style={{ maxWidth: 680, margin: "0 auto", width: "100%" }}>
+              <CardTitle className="text-white text-base font-semibold">Group Size vs. Seating Depth</CardTitle>
+              <CardDescription className="text-slate-400 text-xs">Average group size at each distance from the lands</CardDescription>
+            </div></CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div style={{ maxWidth: 680, margin: '0 auto' }}>
+              {!depthChartData.some((d: any) => d.avgGroupSize > 0) ? (
+                <div style={{ height: 160 }} className="flex flex-col items-center justify-center text-center">
+                  <p className="text-slate-500 text-sm">No data yet</p>
+                  <p className="text-slate-600 text-xs mt-1">Add Distance from Lands to load recipes and log range sessions</p>
+                </div>
+              ) : (
+                <div style={{ height: 220, width: '100%' }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={depthChartData.filter((d: any) => d.avgGroupSize > 0)} margin={{ top: 10, right: 80, bottom: 40, left: 60 }}>
+                      <CartesianGrid vertical={false} stroke="#334155" strokeWidth={1} />
+                      <XAxis dataKey="label" type="category" stroke="#94a3b8" fontSize={11}
+                        tickLine={{ stroke: "#334155", strokeWidth: 1 }}
+                        axisLine={{ stroke: "#334155", strokeWidth: 1 }} interval={0}
+                        label={{ value: 'Distance from Lands (in)', position: 'insideBottom', offset: -10, fill: '#94a3b8', style: { fontSize: '11px' } }}
+                      />
+                      <YAxis stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }}
+                        axisLine={{ stroke: "#334155", strokeWidth: 1 }}
+                        domain={uniformTicks(depthChartData.filter((d: any) => d.avgGroupSize > 0).map((d: any) => d.avgGroupSize)).domain}
+                        ticks={uniformTicks(depthChartData.filter((d: any) => d.avgGroupSize > 0).map((d: any) => d.avgGroupSize)).ticks}
+                        tickFormatter={(v: number) => v.toFixed(3)} width={52}
+                        label={{ value: 'Group Size (in)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
+                      />
+                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }}
+                        formatter={(value: number) => [`${value.toFixed(3)}"`, 'Avg Group Size']}
+                        labelFormatter={(label: any) => `Depth: ${label}`}
+                      />
+                      <Line type="monotone" dataKey="avgGroupSize" stroke="#d97706" strokeWidth={2} dot={{ fill: '#d97706', r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+              </div>{/* end maxWidth wrapper */}
+            </CardContent>
+          </Card>
+          )}
+
+          {/* ── Velocity SD vs. Seating Depth ── */}
+          {visiblePlots.has('depth_velocity') && (
+          <Card className="bg-slate-900 border-slate-800 card-tactical">
+            <CardHeader className="pb-2 pt-4 px-4"><div style={{ maxWidth: 680, margin: "0" }}>
+              <CardTitle className="text-white text-base font-semibold">Velocity SD vs. Seating Depth</CardTitle>
+              <CardDescription className="text-slate-400 text-xs">Velocity consistency at each distance from the lands</CardDescription>
+            </div></CardHeader>
+            <CardContent className="pb-4 px-4">
+              <div style={{ maxWidth: 680, margin: '0 auto' }}>
+              {!depthChartData.some((d: any) => d.avgVelSd > 0) ? (
+                <div style={{ height: 160 }} className="flex flex-col items-center justify-center text-center">
+                  <p className="text-slate-500 text-sm">No data yet</p>
+                  <p className="text-slate-600 text-xs mt-1">Add Distance from Lands to load recipes and upload velocity data</p>
+                </div>
+              ) : (
+                <div style={{ height: 220, width: '100%' }}>
+                  <ResponsiveContainer width="100%" height="100%">
+                    <LineChart data={depthChartData.filter((d: any) => d.avgVelSd > 0)} margin={{ top: 10, right: 80, bottom: 40, left: 60 }}>
+                      <CartesianGrid vertical={false} stroke="#334155" strokeWidth={1} />
+                      <XAxis dataKey="label" type="category" stroke="#94a3b8" fontSize={11}
+                        tickLine={{ stroke: "#334155", strokeWidth: 1 }}
+                        axisLine={{ stroke: "#334155", strokeWidth: 1 }} interval={0}
+                        label={{ value: 'Distance from Lands (in)', position: 'insideBottom', offset: -10, fill: '#94a3b8', style: { fontSize: '11px' } }}
+                      />
+                      <YAxis stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }}
+                        axisLine={{ stroke: "#334155", strokeWidth: 1 }}
+                        domain={uniformTicks(depthChartData.filter((d: any) => d.avgVelSd > 0).map((d: any) => d.avgVelSd)).domain}
+                        ticks={uniformTicks(depthChartData.filter((d: any) => d.avgVelSd > 0).map((d: any) => d.avgVelSd)).ticks}
+                        width={52}
+                        label={{ value: 'Velocity SD (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
+                      />
+                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }}
+                        formatter={(value: number) => [value.toFixed(1), 'Avg SD']}
+                        labelFormatter={(label: any) => `Depth: ${label}`}
+                      />
+                      <Line type="monotone" dataKey="avgVelSd" stroke="#3b82f6" strokeWidth={2} dot={{ fill: '#3b82f6', r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
+                    </LineChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+              </div>{/* end maxWidth wrapper */}
             </CardContent>
           </Card>
           )}

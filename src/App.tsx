@@ -13,9 +13,13 @@ import { Settings } from './components/Settings';
 import { MatchCalendar } from './components/MatchCalendar';
 import { LoadAnalysis } from './components/LoadAnalysis';
 import { useLocalStorage } from './hooks/useLocalStorage';
-import { useRifles, useLoads, useGear, useAccessories, useGlass, useSessions, useMatches } from './hooks/useSupabaseData';
+import { useRifles, useLoads, useGear, useAccessories, useGlass, useSessions, useMatches, useAmmo } from './hooks/useSupabaseData';
 import { UserSettings } from './types';
-import { Target, Package, Calendar, Settings as SettingsIcon, Shield, Search, BarChart3, Menu, X, Crosshair, Wrench, Gauge, MessageSquare } from 'lucide-react';
+import {
+  Target, Package, Calendar, Settings as SettingsIcon, Shield, Search,
+  BarChart3, Menu, X, Crosshair, Wrench, Gauge, MessageSquare, ListChecks,
+  Layers, FlaskConical, BookOpen, ChevronRight, Timer, StickyNote,
+} from 'lucide-react';
 import { Button } from './components/ui/button';
 import { useState } from 'react';
 import { AppTour } from './components/AppTour';
@@ -24,135 +28,136 @@ import { Dope } from './components/Dope';
 import { CleaningLog } from './components/CleaningLog';
 import { TorqueLog } from './components/TorqueLog';
 import { AmmoInventory, AmmoItem } from './components/AmmoInventory';
+import { DrillCenter } from './components/DrillCenter';
+import { Notebook } from './components/Notebook';
 import { BrassLabeler } from './components/BrassLabeler';
-
-const ACCENT_VARS: Record<string, { DEFAULT: string; light: string; dim: string }> = {
-  amber:   { DEFAULT: '217 119 6',   light: '251 191 36',  dim: '120 53 15'  },
-  emerald: { DEFAULT: '5 150 105',   light: '52 211 153',  dim: '6 78 59'    },
-  blue:    { DEFAULT: '37 99 235',   light: '96 165 250',  dim: '30 58 138'  },
-  red:     { DEFAULT: '220 38 38',   light: '252 165 165', dim: '127 29 29'  },
-  violet:  { DEFAULT: '124 58 237',  light: '196 181 253', dim: '76 29 149'  },
-  cyan:    { DEFAULT: '8 145 178',   light: '103 232 249', dim: '22 78 99'   },
-  rose:    { DEFAULT: '225 29 72',   light: '253 164 175', dim: '136 19 55'  },
-  orange:  { DEFAULT: '234 88 12',   light: '253 186 116', dim: '124 45 18'  },
-  lime:    { DEFAULT: '101 163 13',  light: '190 242 100', dim: '54 83 20'   },
-  pink:    { DEFAULT: '219 39 119',  light: '249 168 212', dim: '131 24 67'  },
-  indigo:  { DEFAULT: '79 70 229',   light: '165 180 252', dim: '49 46 129'  },
-  teal:    { DEFAULT: '13 148 136',  light: '94 234 212',  dim: '19 78 74'   },
-}
+import { Checklists } from './components/Checklists';
 
 function applyTheme(_theme: string, _accent: string, _darkMode: boolean) {
-  // Fixed palette: tungsten background, bronze text
-  document.body.style.backgroundColor = '#0a0a0a'
-  document.body.style.color = '#C9A84C'
+  document.body.style.backgroundColor = '#0a0a0a';
+  document.body.style.color = '#C9A84C';
 }
 
 // ── Inner app — only renders when user is confirmed logged in ─────────────────
 function AppInner() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
-  const [tourOpen, setTourOpen] = useState(false);
-  const [showWelcome, setShowWelcome] = useState(true);
+  const [tourOpen, setTourOpen]       = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const { profile } = useAuth();
-  const [activeTab, setActiveTab]           = useLocalStorage<string>('node-active-tab', '');
-  const [settings, setSettings]             = useLocalStorage<UserSettings>('precision-settings', {
+
+  const [activeTab, setActiveTab] = useLocalStorage<string>('node-active-tab', '');
+  const [settings, setSettings]   = useLocalStorage<UserSettings>('precision-settings', {
     theme: 'slate', userName: 'Shooter', userAvatar: null,
     userProfilePicture: null, email: '', password: '', shootingClass: '', memberships: [],
   });
 
-  const [rifles, setRifles]           = useRifles();
-  const [loads, setLoads]             = useLoads();
-  const [gear, setGear]               = useGear();
+  const [rifles,      setRifles]      = useRifles();
+  const [loads,       setLoads]       = useLoads();
+  const [gear,        setGear]        = useGear();
   const [accessories, setAccessories] = useAccessories();
-  const [glass, setGlass]             = useGlass();
-  const [sessions, setSessions]       = useSessions();
-  const [matches, setMatches]         = useMatches();
-  const [ammo, setAmmo]               = useState<AmmoItem[]>([]);
+  const [glass,       setGlass]       = useGlass();
+  const [sessions,    setSessions]    = useSessions();
+  const [matches,     setMatches]     = useMatches();
+  const [ammo,        setAmmo]        = useAmmo();
 
   useEffect(() => {
-    if (profile) applyTheme(profile.theme || 'slate', profile.accent || 'amber', profile.dark_mode ?? true)
-  }, [profile])
+    if (profile) applyTheme(profile.theme || 'slate', profile.accent || 'amber', profile.dark_mode ?? true);
+  }, [profile]);
 
   const handleThemeChange = (theme: string, accent: string, darkMode: boolean) => {
-    applyTheme(theme, accent, darkMode)
-  }
+    applyTheme(theme, accent, darkMode);
+  };
 
   const navGroups = [
     { label: 'Equipment', items: [
-      { id: 'rifles',      label: 'Rifles',        icon: Target    },
-      { id: 'glass',       label: 'Optics',        icon: Search    },
-      { id: 'accessories', label: 'Accessories',   icon: Shield    },
-      { id: 'gear',        label: 'Reloading Gear', icon: Package  },
-      { id: 'ammo',        label: 'Ammo Inventory', icon: Package  },
-      { id: 'torque',      label: 'Torque Specs',  icon: Gauge     },
+      { id: 'rifles',      label: 'Rifles',          icon: Target      },
+      { id: 'glass',       label: 'Optics',          icon: Search      },
+      { id: 'accessories', label: 'Accessories',     icon: Shield      },
+      { id: 'gear',        label: 'Reloading Gear',  icon: Layers      },
+      { id: 'ammo',        label: 'Ammo Inventory',  icon: Package     },
+      { id: 'torque',      label: 'Torque Specs',    icon: Gauge       },
     ]},
     { label: 'Shooting', items: [
-      { id: 'dope',     label: 'DOPE',           icon: Crosshair },
-      { id: 'range',    label: 'Range Session',  icon: Target    },
-      { id: 'calendar', label: 'Match Calendar', icon: Calendar  },
+      { id: 'dope',     label: 'DOPE',           icon: Crosshair  },
+      { id: 'range',    label: 'Range Session',  icon: Target     },
+      { id: 'calendar', label: 'Match Calendar', icon: Calendar   },
+      { id: 'drills',    label: 'Drill Center',   icon: Timer      },
     ]},
     { label: 'Load Development', items: [
-      { id: 'loads',         label: 'Load Recipes',  icon: Package   },
-      { id: 'analysis',      label: 'Load Analysis', icon: BarChart3 },
-      { id: 'brass-labeler', label: 'Brass Labeler', icon: Target    },
+      { id: 'loads',         label: 'Load Recipes',  icon: FlaskConical },
+      { id: 'analysis',      label: 'Load Analysis', icon: BarChart3    },
+      { id: 'brass-labeler', label: 'Brass Labeler', icon: BookOpen     },
     ]},
     { label: 'Maintenance', items: [
-      { id: 'cleaning', label: 'Cleaning Log', icon: Wrench },
+      { id: 'cleaning',   label: 'Cleaning Log', icon: Wrench      },
+      { id: 'checklists', label: 'Checklists',   icon: ListChecks  },
+      { id: 'notebook',   label: 'Notebook',     icon: StickyNote  },
     ]},
     { label: 'System', items: [
-      { id: 'settings', label: 'Data Management', icon: SettingsIcon },
-      { id: 'feedback', label: 'Submit Feedback', icon: MessageSquare },
+      { id: 'settings', label: 'Data Management',  icon: SettingsIcon  },
+      { id: 'feedback', label: 'Submit Feedback',  icon: MessageSquare },
     ]},
   ];
 
+  const allItems = navGroups.flatMap(g => g.items);
+  const activeLabel = allItems.find(i => i.id === activeTab)?.label ?? '';
+
   return (
     <div className="min-h-screen text-slate-100 font-sans">
-      {tourOpen && <AppTour onClose={() => { setTourOpen(false); setShowWelcome(true); setActiveTab(''); }} setActiveTab={setActiveTab} />}
+      {tourOpen    && <AppTour onClose={() => setTourOpen(false)} setActiveTab={setActiveTab} />}
       {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
 
-      {/* Sidebar overlay backdrop */}
+      {/* Sidebar backdrop */}
       {sidebarOpen && (
         <div
-          className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm"
+          className="fixed inset-0 z-40 bg-black/70 backdrop-blur-sm"
           onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Slide-in sidebar */}
+      {/* ── Slide-in sidebar ───────────────────────────────────────────────── */}
       <aside
-        className={`fixed top-0 left-0 h-full z-50 w-64 flex flex-col border-r border-slate-800 transition-transform duration-300 ease-in-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
+        className={`fixed top-0 left-0 h-full z-50 w-72 flex flex-col border-r border-white/[0.06] transition-transform duration-300 ease-in-out ${sidebarOpen ? 'translate-x-0' : '-translate-x-full'}`}
         style={{ backgroundColor: '#0d0d0d' }}
       >
-        <div className="flex items-center justify-between px-4 h-16 border-b border-slate-800 flex-shrink-0">
-          <span className="text-xs font-bold tracking-widest uppercase text-slate-400">Navigation</span>
+        {/* Sidebar header */}
+        <div className="flex items-center justify-between px-5 h-16 border-b border-white/[0.06] flex-shrink-0">
+          <span className="text-[10px] font-bold tracking-[0.2em] uppercase text-slate-500">Navigation</span>
           <button
             onClick={() => setSidebarOpen(false)}
-            className="text-slate-500 hover:text-white transition-colors p-1 rounded hover:bg-slate-800"
+            className="text-slate-600 hover:text-slate-200 transition-colors p-1.5 rounded-md hover:bg-white/[0.06]"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
-        <nav className="flex-1 overflow-y-auto py-4 px-3 space-y-6">
+
+        {/* Nav groups */}
+        <nav className="flex-1 overflow-y-auto py-5 px-3 space-y-7">
           {navGroups.map((group) => (
             <div key={group.label}>
-              <p className="text-amber-500/80 text-xs font-bold uppercase tracking-widest px-2 mb-2">
+              <p className="text-[9px] font-bold tracking-[0.2em] uppercase text-amber-600/70 px-3 mb-1.5">
                 {group.label}
               </p>
               <div className="space-y-0.5">
                 {group.items.map((item) => {
+                  const Icon = item.icon;
                   const isActive = activeTab === item.id;
                   return (
                     <button
                       key={item.id}
-                      onClick={() => { if (item.id === 'feedback') { setFeedbackOpen(true); setSidebarOpen(false); } else { setActiveTab(item.id); setSidebarOpen(false); setShowWelcome(false); } }}
-                      className={`w-full flex items-center px-3 py-2.5 rounded-md text-sm transition-colors text-left ${
+                      onClick={() => {
+                        if (item.id === 'feedback') { setFeedbackOpen(true); setSidebarOpen(false); }
+                        else { setActiveTab(item.id); setSidebarOpen(false); }
+                      }}
+                      className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition-all text-left group ${
                         isActive
-                          ? 'bg-amber-900/30 text-amber-400 font-medium'
-                          : 'text-slate-400 hover:text-white hover:bg-slate-800'
+                          ? 'bg-amber-500/10 text-amber-400'
+                          : 'text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]'
                       }`}
                     >
-                      <span>{item.label}</span>
-                      {isActive && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-amber-400" />}
+                      <Icon className={`h-3.5 w-3.5 flex-shrink-0 transition-colors ${isActive ? 'text-amber-400' : 'text-slate-600 group-hover:text-slate-400'}`} />
+                      <span className={`text-[13px] font-medium ${isActive ? '' : ''}`}>{item.label}</span>
+                      {isActive && <ChevronRight className="ml-auto h-3 w-3 text-amber-500/60" />}
                     </button>
                   );
                 })}
@@ -160,34 +165,54 @@ function AppInner() {
             </div>
           ))}
         </nav>
+
+        {/* Sidebar footer */}
+        <div className="px-5 py-4 border-t border-white/[0.06]">
+          <p className="text-[9px] tracking-widest uppercase text-slate-700" style={{ fontFamily: 'Oswald, sans-serif' }}>
+            NODE · product_by_process
+          </p>
+        </div>
       </aside>
 
-      <header className="border-b border-slate-800/80 backdrop-blur-md sticky top-0 z-30" style={{backgroundColor:"#0a0a0a"}}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between h-16">
-            <div className="flex items-center gap-4">
-              <Button variant="ghost" size="sm" onClick={() => setSidebarOpen(true)} className="text-slate-300 hover:text-white hover:bg-slate-800 px-2">
-                <Menu className="h-5 w-5" />
-              </Button>
-              <span className="text-lg font-bold tracking-widest uppercase">
-                <span className="hidden sm:inline">
-                  <span style={{ color: '#f59e0b' }}>N</span><span style={{ color: 'white' }}>otebook </span>
-                  <span style={{ color: '#f59e0b' }}>O</span><span style={{ color: 'white' }}>n </span>
-                  <span style={{ color: '#f59e0b' }}>D</span><span style={{ color: 'white' }}>ata & </span>
-                  <span style={{ color: '#f59e0b' }}>E</span><span style={{ color: 'white' }}>quipment</span>
+      {/* ── Top header bar ─────────────────────────────────────────────────── */}
+      <header
+        className="border-b border-white/[0.06] sticky top-0 z-30 backdrop-blur-md"
+        style={{ backgroundColor: 'rgba(10,10,10,0.92)' }}
+      >
+        <div className="max-w-3xl mx-auto px-4 sm:px-6">
+          <div className="flex items-center justify-between h-14">
+
+            {/* Left: hamburger + wordmark */}
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setSidebarOpen(true)}
+                className="text-slate-500 hover:text-slate-200 transition-colors p-1.5 rounded-md hover:bg-white/[0.06]"
+              >
+                <Menu className="h-4 w-4" />
+              </button>
+
+              {/* Wordmark — compact on mobile */}
+              <div className="flex items-center gap-px">
+                {'NODE'.split('').map((letter, i) => (
+                  <span key={i} style={{ color: '#f59e0b' }} className="text-sm font-black tracking-[0.15em]">{letter}</span>
+                ))}
+                <span className="hidden sm:block text-slate-600 text-sm font-light tracking-[0.12em] ml-2.5">
+                  
                 </span>
-                <span className="sm:hidden">
-                  <span style={{ color: '#f59e0b' }}>N</span>
-                  <span style={{ color: '#f59e0b' }}>O</span>
-                  <span style={{ color: '#f59e0b' }}>D</span>
-                  <span style={{ color: '#f59e0b' }}>E</span>
-                </span>
-              </span>
+              </div>
             </div>
-            <div className="flex items-center gap-3 pl-4 border-l border-slate-800">
+
+            {/* Right: active section label + profile */}
+            <div className="flex items-center gap-3">
+              {activeLabel && (
+                <span className="hidden sm:block text-[10px] tracking-[0.18em] uppercase text-slate-600 font-medium">
+                  {activeLabel}
+                </span>
+              )}
+              <div className="w-px h-5 bg-white/[0.08] hidden sm:block" />
               <button
                 onClick={() => setTourOpen(true)}
-                className="text-xs font-semibold text-slate-900 bg-amber-500 hover:bg-amber-400 px-3 py-1.5 rounded-md transition-colors tracking-widest uppercase"
+                className="hidden sm:flex text-[9px] font-bold text-amber-900 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 hover:border-amber-500/40 px-2.5 py-1 rounded tracking-widest uppercase transition-all"
               >
                 Tour
               </button>
@@ -198,84 +223,77 @@ function AppInner() {
                 darkMode={profile?.dark_mode ?? true}
               />
             </div>
+
           </div>
         </div>
       </header>
 
-      <div className="border-b border-slate-800 py-3 sm:py-6" style={{backgroundColor:"#0a0a0a"}}>
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col items-center gap-3">
+      {/* ── Hero / banner area ─────────────────────────────────────────────── */}
+      <div
+        className="border-b border-white/[0.05] relative overflow-hidden"
+        style={{ backgroundColor: '#0a0a0a' }}
+      >
+        {/* Subtle amber glow behind the banner */}
+        <div
+          className="absolute inset-0 opacity-20 pointer-events-none"
+          style={{
+            background: 'radial-gradient(ellipse 60% 80% at 50% 100%, rgba(245,158,11,0.15) 0%, transparent 70%)',
+          }}
+        />
+
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 py-4 sm:py-7 relative">
           <img
-            src="/node-banner.jpg"
+            src="/node-banner.png"
             alt="NODE"
-            className="w-full max-h-24 sm:max-h-40 object-contain rounded-xl opacity-90"
+            className="w-full object-contain"
+            style={{ maxHeight: '215px' }}
             onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
           />
-          <p style={{ fontFamily: 'Oswald, sans-serif' }} className="text-2xl tracking-widest uppercase font-semibold">
-            <span style={{ color: '#f59e0b' }}>N</span><span style={{ color: 'white' }}>otebook </span>
-            <span style={{ color: '#f59e0b' }}>O</span><span style={{ color: 'white' }}>n </span>
-            <span style={{ color: '#f59e0b' }}>D</span><span style={{ color: 'white' }}>ata & </span>
-            <span style={{ color: '#f59e0b' }}>E</span><span style={{ color: 'white' }}>quipment</span>
-          </p>
         </div>
       </div>
 
-      <main className="max-w-3xl mx-auto px-3 sm:px-6 py-4 sm:py-8" style={{ minHeight: '60vh' }}>
-        {showWelcome ? (
-          <div className="flex flex-col items-center justify-start pt-24 min-h-[60vh] text-center px-4">
-            <div className="flex flex-col sm:flex-row gap-6">
-              <button
-                onClick={() => { setShowWelcome(false); setTourOpen(true); }}
-                className="px-8 py-3 rounded-lg border border-amber-600 text-amber-400 hover:bg-amber-900/20 transition-colors text-sm font-semibold"
-              >
-                Take the Tour
-              </button>
-              <button
-                onClick={() => { setShowWelcome(false); setSidebarOpen(true); }}
-                className="px-8 py-3 rounded-lg text-slate-900 font-semibold text-sm transition-colors"
-                style={{ backgroundColor: '#f59e0b' }}
-                onMouseEnter={e => (e.currentTarget.style.backgroundColor = '#d97706')}
-                onMouseLeave={e => (e.currentTarget.style.backgroundColor = '#f59e0b')}
-              >
-                Start Logging →
-              </button>
-            </div>
-          </div>
-        ) : (
-          <>
-            {activeTab === 'rifles'      && <RifleManager rifles={rifles} setRifles={setRifles} sessions={sessions} />}
-            {activeTab === 'glass'       && <GlassManager glass={glass} setGlass={setGlass} />}
-            {activeTab === 'accessories' && <Accessories accessories={accessories} setAccessories={setAccessories} />}
-            {activeTab === 'gear'        && <ReloadingGear gear={gear} setGear={setGear} />}
-            {activeTab === 'ammo'        && <AmmoInventory loads={loads} ammo={ammo} setAmmo={setAmmo} />}
-            {activeTab === 'torque'      && <TorqueLog rifles={rifles} />}
-            {activeTab === 'loads'       && <LoadDevelopment loads={loads} setLoads={setLoads} gear={gear} />}
-            {activeTab === 'dope'        && <Dope rifles={rifles} />}
-            {activeTab === 'range'       && <RangeSessionLogger sessions={sessions} setSessions={setSessions} rifles={rifles} loads={loads} ammo={ammo} setAmmo={setAmmo} />}
-            {activeTab === 'calendar'    && <MatchCalendar matches={matches} setMatches={setMatches} />}
-            {activeTab === 'analysis'    && <LoadAnalysis sessions={sessions} rifles={rifles} loads={loads} ammo={ammo} />}
-            {activeTab === 'cleaning'    && <CleaningLog rifles={rifles} />}
-            {activeTab === 'brass-labeler' && <BrassLabeler />}
-            {activeTab === 'settings'    && (
-              <Settings
-                settings={settings}
-                setSettings={setSettings}
-                setRifles={setRifles}
-                setLoads={setLoads}
-                setGear={setGear}
-                setSessions={setSessions}
-                setMatches={setMatches}
-                setAccessories={setAccessories}
-                setGlass={setGlass}
-              />
-            )}
-          </>
+      {/* ── Main content ───────────────────────────────────────────────────── */}
+      <main className="max-w-3xl mx-auto px-3 sm:px-6 py-5 sm:py-9" style={{ minHeight: '60vh' }}>
+        {activeTab === ''           && <HomeScreen setActiveTab={setActiveTab} navGroups={navGroups} />}
+        {activeTab === 'rifles'      && <RifleManager rifles={rifles} setRifles={setRifles} sessions={sessions} ammo={ammo} />}
+        {activeTab === 'glass'       && <GlassManager glass={glass} setGlass={setGlass} />}
+        {activeTab === 'accessories' && <Accessories accessories={accessories} setAccessories={setAccessories} />}
+        {activeTab === 'gear'        && <ReloadingGear gear={gear} setGear={setGear} />}
+        {activeTab === 'ammo'        && <AmmoInventory loads={loads} ammo={ammo} setAmmo={setAmmo} sessions={sessions} rifles={rifles} />}
+        {activeTab === 'torque'      && <TorqueLog rifles={rifles} />}
+        {activeTab === 'loads'       && <LoadDevelopment loads={loads} setLoads={setLoads} />}
+        {activeTab === 'dope'        && <Dope rifles={rifles} />}
+        {activeTab === 'range'       && <RangeSessionLogger sessions={sessions} setSessions={setSessions} rifles={rifles} loads={loads} ammo={ammo} setAmmo={setAmmo} />}
+        {activeTab === 'calendar'    && <MatchCalendar matches={matches} setMatches={setMatches} />}
+        {activeTab === 'drills'      && <DrillCenter />}
+        {activeTab === 'analysis'    && <LoadAnalysis sessions={sessions} rifles={rifles} loads={loads} ammo={ammo} />}
+        {activeTab === 'cleaning'    && <CleaningLog rifles={rifles} />}
+        {activeTab === 'checklists'  && <Checklists />}
+        {activeTab === 'notebook'    && <Notebook />}
+        {activeTab === 'brass-labeler' && <BrassLabeler />}
+        {activeTab === 'settings'    && (
+          <Settings
+            settings={settings}
+            setSettings={setSettings}
+            setRifles={setRifles}
+            setLoads={setLoads}
+            setGear={setGear}
+            setSessions={setSessions}
+            setMatches={setMatches}
+            setAccessories={setAccessories}
+            setGlass={setGlass}
+          />
         )}
       </main>
 
-      <footer className="border-t border-slate-800 mt-12 py-6">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <p className="text-slate-700 text-[10px] tracking-widest uppercase" style={{ fontFamily: 'Oswald, sans-serif' }}>
-            © {new Date().getFullYear()} product_by_process All rights reserved.
+      {/* ── Footer ─────────────────────────────────────────────────────────── */}
+      <footer className="border-t border-white/[0.05] mt-16 py-7">
+        <div className="max-w-3xl mx-auto px-4 sm:px-6 flex items-center justify-between">
+          <p className="text-[9px] tracking-[0.2em] uppercase text-slate-800" style={{ fontFamily: 'Oswald, sans-serif' }}>
+            © {new Date().getFullYear()} product_by_process
+          </p>
+          <p className="text-[9px] tracking-[0.2em] uppercase text-slate-800" style={{ fontFamily: 'Oswald, sans-serif' }}>
+            NODE
           </p>
         </div>
       </footer>
@@ -283,25 +301,67 @@ function AppInner() {
   );
 }
 
-// ── Outer shell — handles auth state before rendering anything ────────────────
+// ── Optional: Home screen shown when no tab is active ────────────────────────
+interface HomeScreenProps {
+  setActiveTab: (tab: string) => void;
+  navGroups: { label: string; items: { id: string; label: string; icon: React.ElementType }[] }[];
+}
+
+function HomeScreen({ setActiveTab, navGroups }: HomeScreenProps) {
+  return (
+    <div className="space-y-8">
+      {navGroups.filter(g => g.label !== 'System').map((group) => (
+        <div key={group.label}>
+          <p className="text-[9px] font-bold tracking-[0.2em] uppercase text-amber-600/60 mb-3">
+            {group.label}
+          </p>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {group.items.map((item) => {
+              const Icon = item.icon;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  className="flex items-center gap-3 px-4 py-3.5 rounded-lg border border-white/[0.06] bg-white/[0.02] hover:bg-white/[0.05] hover:border-amber-500/20 text-left transition-all group"
+                >
+                  <Icon className="h-4 w-4 text-slate-600 group-hover:text-amber-500 flex-shrink-0 transition-colors" />
+                  <span className="text-[12px] font-medium text-slate-400 group-hover:text-slate-200 transition-colors leading-tight">{item.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── Outer shell — handles auth state ─────────────────────────────────────────
 function App() {
   const { user, loading } = useAuth();
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center" style={{backgroundColor:"#0a0a0a"}}>
-        <div className="text-amber-400 text-sm tracking-widest uppercase animate-pulse">Loading…</div>
+      <div className="min-h-screen flex items-center justify-center" style={{ backgroundColor: '#0a0a0a' }}>
+        <div className="flex flex-col items-center gap-4">
+          <div className="flex gap-px">
+            {'NODE'.split('').map((l, i) => (
+              <span key={i} style={{ color: '#f59e0b' }} className="text-2xl font-black tracking-[0.2em]">{l}</span>
+            ))}
+          </div>
+          <div className="text-[9px] tracking-[0.25em] uppercase text-slate-700 animate-pulse">Loading</div>
+        </div>
       </div>
-    )
+    );
   }
 
   if (!user) {
-    document.body.style.backgroundColor = '#0a0a0a'
-    document.body.style.color = '#C9A84C'
-    return <AuthScreen />
+    document.body.style.backgroundColor = '#0a0a0a';
+    document.body.style.color = '#C9A84C';
+    return <AuthScreen />;
   }
 
-  return <AppInner />
+  return <AppInner />;
 }
 
 export default App;

@@ -19,7 +19,9 @@ export interface Load {
   primerId: string;
   charge: number;
   oal: number;
-  seatingDepthIn: number;
+  seatingDepthIn: number;      // distance from bullet base to case mouth (in)
+  distanceFromLands: number;   // distance from the lands (in)
+  cbto: number;                // cartridge base to ogive (in)
   neckTensionIn: number;
   notes?: string;
   createdAt: string;

@@ -9,6 +9,37 @@
     --accent-dim:    90 67 29;
     --bronze:        #C9A84C;
     --tungsten:      #0a0a0a;
+
+    /* shadcn/ui semantic tokens — dark theme */
+    --background:       0 0% 4%;
+    --foreground:       45 55% 55%;
+
+    --card:             0 0% 6%;
+    --card-foreground:  45 55% 55%;
+
+    --popover:          0 0% 6%;
+    --popover-foreground: 45 55% 55%;
+
+    --primary:          40 70% 50%;
+    --primary-foreground: 0 0% 5%;
+
+    --secondary:        0 0% 10%;
+    --secondary-foreground: 45 40% 50%;
+
+    --muted:            0 0% 10%;
+    --muted-foreground: 45 20% 40%;
+
+    --accent-ui:        0 0% 12%;
+    --accent-foreground: 45 55% 55%;
+
+    --destructive:      0 62% 40%;
+    --destructive-foreground: 0 0% 95%;
+
+    --border:           0 0% 14%;
+    --input:            0 0% 14%;
+    --ring:             40 70% 50%;
+
+    --radius: 0.5rem;
   }
 
   body {
@@ -17,75 +48,26 @@
     -webkit-font-smoothing: antialiased;
   }
 
-  /* All text defaults to bronze */
   h1, h2, h3, h4, h5, h6 { color: #C9A84C; }
 
   input, textarea, select {
     color: #C9A84C;
   }
+
+  /* Remap white text to bronze throughout the app */
+  .text-white {
+    color: #C9A84C !important;
+  }
 }
 
 @layer components {
   .card-tactical {
-    background-color: #111111;
-    border: 1px solid #222222;
-    border-radius: 0.5rem;
-    transition: border-color 0.2s, box-shadow 0.2s;
-  }
-  .card-tactical:hover {
-    border-color: rgba(201, 168, 76, 0.45);
-    box-shadow: 0 0 0 1px rgba(201, 168, 76, 0.12),
-                0 0 20px 0   rgba(201, 168, 76, 0.07);
+    background-color: #111008;
+    border-color: #2a2520;
   }
 
-  .stat-readout {
-    font-family: 'JetBrains Mono', monospace;
-    font-size: 1.5rem;
-    font-weight: 500;
-    letter-spacing: -0.02em;
+  .card-tactical .card-header,
+  .card-tactical .card-title {
     color: #C9A84C;
   }
-
-  .badge-accent {
-    display: inline-flex;
-    align-items: center;
-    padding: 0.125rem 0.5rem;
-    border-radius: 0.25rem;
-    font-size: 0.75rem;
-    font-family: 'JetBrains Mono', monospace;
-    background: rgba(90, 67, 29, 0.5);
-    color: #C9A84C;
-    border: 1px solid rgba(201, 168, 76, 0.3);
-  }
-}
-
-@layer utilities {
-  .text-amber-400  { color: #C9A84C !important; }
-  .text-amber-500  { color: #B8942A !important; }
-  .bg-amber-600    { background-color: #d97706 !important; }
-  .hover\:bg-amber-500:hover { background-color: #f59e0b !important; }
-  .hover\:bg-amber-700:hover { background-color: #b45309 !important; }
-  .border-amber-900\/50 { border-color: rgba(90, 67, 29, 0.5) !important; }
-  .bg-amber-900\/20 { background-color: rgba(90, 67, 29, 0.2) !important; }
-  .from-amber-900\/20 { --tw-gradient-from: rgba(90, 67, 29, 0.2) !important; }
-}
-
-/* ── Custom scrollbar ─────────────────────────────────────────────────────── */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: #0a0a0a;
-}
-::-webkit-scrollbar-thumb {
-  background: #2a2a2a;
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #3a3a3a;
-}
-* {
-  scrollbar-width: thin;
-  scrollbar-color: #2a2a2a #0a0a0a;
 }

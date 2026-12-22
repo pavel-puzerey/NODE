@@ -132,7 +132,7 @@ export function AppTour({ onClose, setActiveTab }: AppTourProps) {
         popover: {
           title: s.title,
           description: s.description,
-          side: 'over' as const,
+          side: 'bottom' as const,
           align: 'center' as const,
         },
       })),

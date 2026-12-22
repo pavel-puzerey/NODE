@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Button } from '../components/ui/button';
-import { Plus, Trash2, ChevronDown, ChevronUp, Target } from 'lucide-react';
+import { Plus, Trash2, ChevronDown, ChevronUp, Target, Download } from 'lucide-react';
 import { generateId } from '../utils/id';
 
 // ── Types ──────────────────────────────────────────────────────────────────
@@ -320,12 +320,104 @@ function generateFiringFamily(scheme: BrassScheme): FiringStep[] {
   });
 }
 
+// ── Download helper ───────────────────────────────────────────────────────────
+
+function downloadFiringSequence(containerRef: React.RefObject<HTMLDivElement>, schemeName: string) {
+  if (!containerRef.current) return;
+  const svgs = Array.from(containerRef.current.querySelectorAll('svg'));
+  if (svgs.length === 0) return;
+
+  const cardPad = 16, cardGap = 12, labelH = 18, swatchH = 14, topPad = 40, botPad = 20;
+  const dims = svgs.map(svg => ({
+    w: parseFloat(svg.getAttribute('width') || '60'),
+    h: parseFloat(svg.getAttribute('height') || '178'),
+  }));
+  const cardW = Math.max(...dims.map(d => d.w)) + cardPad * 2;
+  const cardH = Math.max(...dims.map(d => d.h)) + labelH + swatchH + cardPad * 2 + 8;
+  const totalW = svgs.length * cardW + (svgs.length - 1) * cardGap + cardPad * 2;
+  const totalH = cardH + topPad + botPad;
+
+  const ns = 'http://www.w3.org/2000/svg';
+  const root = document.createElementNS(ns, 'svg');
+  root.setAttribute('xmlns', ns);
+  root.setAttribute('width', String(totalW));
+  root.setAttribute('height', String(totalH));
+  root.setAttribute('viewBox', `0 0 ${totalW} ${totalH}`);
+
+  const bg = document.createElementNS(ns, 'rect');
+  bg.setAttribute('width', String(totalW));
+  bg.setAttribute('height', String(totalH));
+  bg.setAttribute('fill', '#0a0a0a');
+  root.appendChild(bg);
+
+  const header = document.createElementNS(ns, 'text');
+  header.setAttribute('x', String(totalW / 2));
+  header.setAttribute('y', '26');
+  header.setAttribute('text-anchor', 'middle');
+  header.setAttribute('font-family', 'monospace');
+  header.setAttribute('font-size', '14');
+  header.setAttribute('font-weight', '600');
+  header.setAttribute('fill', '#f59e0b');
+  header.textContent = schemeName + ' — Firing Sequence';
+  root.appendChild(header);
+
+  svgs.forEach((svg, i) => {
+    const cx = cardPad + i * (cardW + cardGap);
+    const cy = topPad;
+
+    const cardBg = document.createElementNS(ns, 'rect');
+    cardBg.setAttribute('x', String(cx)); cardBg.setAttribute('y', String(cy));
+    cardBg.setAttribute('width', String(cardW)); cardBg.setAttribute('height', String(cardH));
+    cardBg.setAttribute('rx', '6'); cardBg.setAttribute('fill', '#0d0d0d');
+    cardBg.setAttribute('stroke', '#1e293b'); cardBg.setAttribute('stroke-width', '1');
+    root.appendChild(cardBg);
+
+    const lbl = document.createElementNS(ns, 'text');
+    lbl.setAttribute('x', String(cx + cardW / 2)); lbl.setAttribute('y', String(cy + cardPad + 10));
+    lbl.setAttribute('text-anchor', 'middle'); lbl.setAttribute('font-family', 'monospace');
+    lbl.setAttribute('font-size', '11'); lbl.setAttribute('fill', '#64748b');
+    lbl.textContent = `${i + 1}×`;
+    root.appendChild(lbl);
+
+    const svgClone = svg.cloneNode(true) as SVGElement;
+    svgClone.setAttribute('x', String(cx + (cardW - dims[i].w) / 2));
+    svgClone.setAttribute('y', String(cy + cardPad + labelH + 4));
+    svgClone.setAttribute('width', String(dims[i].w));
+    svgClone.setAttribute('height', String(dims[i].h));
+    root.appendChild(svgClone);
+
+    // Colour swatches
+    const card = containerRef.current!.querySelectorAll('[data-firing-card]')[i] as HTMLElement;
+    if (card) {
+      const swatches = Array.from(card.querySelectorAll('[data-swatch]')) as HTMLElement[];
+      const sz = 10, gap = 6;
+      const totalSW = swatches.length * sz + (swatches.length - 1) * gap;
+      let sx = cx + (cardW - totalSW) / 2;
+      const sy = cy + cardPad + labelH + dims[i].h + 10;
+      swatches.forEach(sw => {
+        const c = document.createElementNS(ns, 'circle');
+        c.setAttribute('cx', String(sx + sz / 2)); c.setAttribute('cy', String(sy + sz / 2));
+        c.setAttribute('r', String(sz / 2)); c.setAttribute('fill', sw.dataset.color || '#333');
+        c.setAttribute('stroke', '#334155'); c.setAttribute('stroke-width', '0.5');
+        root.appendChild(c); sx += sz + gap;
+      });
+    }
+  });
+
+  const blob = new Blob([new XMLSerializer().serializeToString(root)], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = `${schemeName.replace(/[^a-z0-9]/gi, '_')}_firing_sequence.svg`;
+  a.click(); URL.revokeObjectURL(url);
+}
+
 // ── Main Component ────────────────────────────────────────────────────────
 
 export function BrassLabeler() {
   const [schemes, setSchemes] = useState<BrassScheme[]>([]);
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
+  const seqRefs = useRef<Record<string, HTMLDivElement | null>>({});
   const [editingId, setEditingId] = useState<string | null>(null);
 
   // Form state
@@ -575,10 +667,24 @@ export function BrassLabeler() {
 
                     {/* Firing family */}
                     <div>
-                      <p className="text-xs text-slate-400 uppercase tracking-widest font-semibold mb-3">Firing sequence</p>
-                      <div className="flex gap-3 overflow-x-auto pb-2">
+                      <div className="flex items-center justify-between mb-3">
+                        <p className="text-xs text-slate-400 uppercase tracking-widest font-semibold">Firing sequence</p>
+                        <button
+                          onClick={() => {
+                            const ref = { current: seqRefs.current[s.id] };
+                            downloadFiringSequence(ref as React.RefObject<HTMLDivElement>, s.name);
+                          }}
+                          className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-amber-400 border border-slate-700 hover:border-amber-800 px-2.5 py-1 rounded transition-colors"
+                        >
+                          <Download className="w-3 h-3" />Export SVG
+                        </button>
+                      </div>
+                      <div
+                        ref={el => { seqRefs.current[s.id] = el; }}
+                        className="flex gap-3 overflow-x-auto pb-2"
+                      >
                         {family.map(step => (
-                          <div key={step.firing} className="flex-shrink-0 flex flex-col items-center gap-2 bg-slate-950 border border-slate-800 rounded-lg p-3">
+                          <div key={step.firing} data-firing-card className="flex-shrink-0 flex flex-col items-center gap-2 bg-slate-950 border border-slate-800 rounded-lg p-3">
                             <p className="text-[11px] font-mono text-slate-500">{step.firing}×</p>
                             <CaseSideView
                               bodyColor={step.bodyColor}
@@ -588,8 +694,10 @@ export function BrassLabeler() {
                             />
                             <div className="flex gap-1 mt-1">
                               <div className="w-3 h-3 rounded-full border border-slate-700"
+                                data-swatch data-color={step.bodyColor}
                                 style={{ background: step.bodyColor }} title={`Body: ${step.bodyColorName}`} />
                               <div className="w-3 h-3 rounded-full border border-slate-700"
+                                data-swatch data-color={step.grooveColor}
                                 style={{ background: step.grooveColor }} title={`Groove: ${step.grooveColorName}`} />
                             </div>
                           </div>

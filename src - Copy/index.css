@@ -1,0 +1,227 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* ── Brand tokens ─────────────────────────────────────────── */
+    --accent:        180 134 58;
+    --accent-light:  201 168 76;
+    --accent-dim:    90 67 29;
+    --bronze:        #C9A84C;
+    --tungsten:      #0a0a0a;
+
+    /* ── Warm surface scale ───────────────────────────────────── */
+    --surface-900: #0a0a0a;   /* page bg        */
+    --surface-800: #111110;   /* card bg        */
+    --surface-700: #191816;   /* elevated card  */
+    --surface-600: #201e1b;   /* input bg       */
+    --surface-500: #2a2520;   /* border         */
+    --surface-400: #3a3228;   /* hover border   */
+
+    /* ── shadcn/ui CSS variable overrides ────────────────────── */
+    --background:         10 10 10;
+    --foreground:         201 168 76;
+    --card:               17 17 16;
+    --card-foreground:    201 168 76;
+    --popover:            25 24 22;
+    --popover-foreground: 201 168 76;
+    --primary:            180 134 58;
+    --primary-foreground: 10 10 10;
+    --secondary:          32 30 27;
+    --secondary-foreground: 160 148 128;
+    --muted:              20 19 18;
+    --muted-foreground:   113 105 92;
+    --accent-ui:          32 30 27;
+    --accent-ui-foreground: 201 168 76;
+    --destructive:        185 28 28;
+    --destructive-foreground: 240 240 240;
+    --border:             42 37 32;
+    --input:              32 30 27;
+    --ring:               180 134 58;   /* kills blue focus ring globally */
+    --radius:             0.5rem;
+  }
+
+  body {
+    background-color: #0a0a0a;
+    color: #C9A84C;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 { color: #C9A84C; }
+
+  /* ── All inputs warm ────────────────────────────────────────── */
+  input, textarea {
+    color: #C9A84C;
+    background-color: #201e1b;
+  }
+
+  /* ── Native <select> — kills the browser navy completely ────── */
+  select {
+    color: #C9A84C;
+    background-color: #201e1b;
+    border-color: #2a2520;
+    appearance: none;
+    -webkit-appearance: none;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath fill='%23786040' d='M6 8L1 3h10z'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 10px center;
+    padding-right: 2rem;
+  }
+  select option {
+    background-color: #191816;
+    color: #C9A84C;
+  }
+
+  /* ── Focus rings — amber everywhere ────────────────────────── */
+  *:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 2px rgba(180, 134, 58, 0.45);
+  }
+  input:focus,
+  textarea:focus,
+  select:focus {
+    outline: none;
+    border-color: rgba(180, 134, 58, 0.55) !important;
+    box-shadow: 0 0 0 2px rgba(180, 134, 58, 0.15) !important;
+  }
+
+  /* ── Date picker icon ───────────────────────────────────────── */
+  input[type="date"]::-webkit-calendar-picker-indicator {
+    filter: invert(1) brightness(2);
+    opacity: 0.7;
+    cursor: pointer;
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator:hover {
+    opacity: 1;
+  }
+
+  /* ── Text selection ─────────────────────────────────────────── */
+  ::selection {
+    background-color: rgba(180, 134, 58, 0.25);
+    color: #C9A84C;
+  }
+}
+
+@layer components {
+  /* ── Card variants ──────────────────────────────────────────── */
+  .card-tactical {
+    background-color: #111110;
+    border: 1px solid #2a2520;
+    border-radius: 0.5rem;
+    transition: border-color 0.2s, box-shadow 0.2s;
+  }
+  .card-tactical:hover {
+    border-color: rgba(201, 168, 76, 0.4);
+    box-shadow: 0 0 0 1px rgba(201, 168, 76, 0.1),
+                0 0 20px 0   rgba(201, 168, 76, 0.06);
+  }
+
+  /* ── Typography ─────────────────────────────────────────────── */
+  .stat-readout {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 1.5rem;
+    font-weight: 500;
+    letter-spacing: -0.02em;
+    color: #C9A84C;
+  }
+
+  .badge-accent {
+    display: inline-flex;
+    align-items: center;
+    padding: 0.125rem 0.5rem;
+    border-radius: 0.25rem;
+    font-size: 0.75rem;
+    font-family: 'JetBrains Mono', monospace;
+    background: rgba(90, 67, 29, 0.5);
+    color: #C9A84C;
+    border: 1px solid rgba(201, 168, 76, 0.3);
+  }
+
+  /* ── Radix popovers / dropdowns ─────────────────────────────── */
+  [role="listbox"],
+  [role="menu"],
+  [data-radix-select-content],
+  [data-radix-dropdown-menu-content] {
+    background-color: #191816 !important;
+    border-color: #2a2520 !important;
+    color: #C9A84C !important;
+  }
+  [role="option"]:hover,
+  [role="option"][data-highlighted],
+  [role="menuitem"]:hover,
+  [role="menuitem"][data-highlighted] {
+    background-color: rgba(180, 134, 58, 0.12) !important;
+    color: #C9A84C !important;
+  }
+
+  /* ── Shadcn Input component warm override ───────────────────── */
+  .input-warm {
+    background-color: #201e1b;
+    border-color: #2a2520;
+    color: #C9A84C;
+  }
+  .input-warm::placeholder {
+    color: #4a4238;
+  }
+  .input-warm:focus {
+    border-color: rgba(180, 134, 58, 0.55);
+    box-shadow: 0 0 0 2px rgba(180, 134, 58, 0.15);
+  }
+}
+
+@layer utilities {
+  /* ── Amber overrides ────────────────────────────────────────── */
+  .text-amber-400  { color: #C9A84C !important; }
+  .text-amber-500  { color: #B8942A !important; }
+  .bg-amber-600    { background-color: #d97706 !important; }
+  .hover\:bg-amber-500:hover { background-color: #f59e0b !important; }
+  .hover\:bg-amber-700:hover { background-color: #b45309 !important; }
+  .border-amber-900\/50 { border-color: rgba(90, 67, 29, 0.5) !important; }
+  .bg-amber-900\/20 { background-color: rgba(90, 67, 29, 0.2) !important; }
+  .from-amber-900\/20 { --tw-gradient-from: rgba(90, 67, 29, 0.2) !important; }
+
+  /* ── Warm slate replacements ────────────────────────────────── */
+  /* These map the most commonly used cool-gray classes to their  */
+  /* warm equivalents so existing component code stays unchanged. */
+
+  .bg-slate-950   { background-color: #0e0d0b !important; }
+  .bg-slate-900   { background-color: #111110 !important; }
+  .bg-slate-800   { background-color: #191816 !important; }
+  .bg-slate-700   { background-color: #252320 !important; }
+
+  .hover\:bg-slate-800:hover { background-color: #191816 !important; }
+  .hover\:bg-slate-700:hover { background-color: #252320 !important; }
+
+  .border-slate-800 { border-color: #2a2520 !important; }
+  .border-slate-700 { border-color: #352f28 !important; }
+  .border-slate-600 { border-color: #403830 !important; }
+
+  /* ── Blue suppression ───────────────────────────────────────── */
+  .text-blue-400  { color: #a09080 !important; }
+  .text-blue-300  { color: #b0a090 !important; }
+  .text-blue-500  { color: #907860 !important; }
+  .text-sky-400   { color: #a09080 !important; }
+  .text-cyan-400  { color: #a09080 !important; }
+
+  .bg-blue-900\/30  { background-color: rgba(42, 37, 30, 0.6) !important; }
+  .bg-blue-900\/20  { background-color: rgba(42, 37, 30, 0.4) !important; }
+  .bg-blue-500\/10  { background-color: rgba(180, 134, 58, 0.08) !important; }
+  .bg-sky-900\/30   { background-color: rgba(42, 37, 30, 0.6) !important; }
+
+  .border-blue-500\/30 { border-color: rgba(180, 134, 58, 0.2) !important; }
+  .border-blue-400     { border-color: rgba(180, 134, 58, 0.3) !important; }
+
+  .ring-blue-500 { --tw-ring-color: rgba(180, 134, 58, 0.5) !important; }
+  .ring-sky-500  { --tw-ring-color: rgba(180, 134, 58, 0.5) !important; }
+}
+
+/* ── Custom scrollbar ─────────────────────────────────────────────────────── */
+::-webkit-scrollbar       { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: #0a0a0a; }
+::-webkit-scrollbar-thumb { background: #2a2520; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #3a3228; }
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #2a2520 #0a0a0a;
+}
