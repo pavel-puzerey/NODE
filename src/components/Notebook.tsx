@@ -6,6 +6,10 @@ import {
 import { useNotebook, NotebookItem, NotebookKind } from '../hooks/useNotebook';
 import { DRILL_LIBRARY } from '../data/drillLibrary';
 import { generateId } from '../utils/id';
+import { Modal } from './ui/Modal';
+import { PageHeader, HeaderButton } from './ui/PageHeader';
+import { EmptyState, LoadingList } from './ui/EmptyState';
+import { useToast } from './ui/toast';
 
 // ─── Per-kind configuration ───────────────────────────────────────────────────
 type FieldType = 'text' | 'date' | 'select' | 'url';
@@ -125,6 +129,7 @@ function formatDate(d?: string) {
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export function Notebook() {
+  const toast = useToast();
   const { items, loading, loadError, saveItem, setDone, deleteItem } = useNotebook();
   const [kind, setKind] = useState<NotebookKind>('note');
   const [query, setQuery] = useState('');
@@ -175,12 +180,14 @@ export function Notebook() {
     setSaving(false);
     if (!res.ok) { setError(`Could not save: ${res.error}`); return; }
     setModal(false);
+    toast(editing ? 'Changes saved' : 'Saved');
   };
 
   const remove = async (id: string) => {
     if (!confirm('Delete this entry?')) return;
     const res = await deleteItem(id);
     if (!res.ok) setError(`Could not delete: ${res.error}`);
+    else toast('Deleted');
   };
   const toggle = async (i: NotebookItem) => {
     const res = await setDone(i.id, !i.done);
@@ -206,15 +213,11 @@ export function Notebook() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold text-white">Notebook</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Notes, action items, training schedule, match and load notes, wish list and ranges.</p>
-        </div>
-        <button onClick={openAdd} className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white border border-slate-600 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors flex-shrink-0">
-          <Plus className="w-3.5 h-3.5" />{cfg.addLabel}
-        </button>
-      </div>
+      <PageHeader
+        title="Notebook"
+        subtitle="Notes, action items, training schedule, match and load notes, wish list and ranges."
+        actions={<HeaderButton icon={Plus} onClick={openAdd}>{cfg.addLabel}</HeaderButton>}
+      />
 
       {(error || loadError) && (
         <div className="flex items-start justify-between gap-3 text-xs text-red-300 bg-red-950/30 border border-red-900/60 rounded-md px-3 py-2">
@@ -252,10 +255,13 @@ export function Notebook() {
         </div>
       </div>
 
-      {loading ? <p className="text-xs text-slate-500">Loading…</p> : visible.length === 0 ? (
-        <div className="text-center py-12 border-2 border-dashed border-slate-800 rounded-lg">
-          <p className="text-sm text-slate-500">{query ? 'Nothing matches your search.' : cfg.empty}</p>
-        </div>
+      {loading ? <LoadingList rows={3} /> : visible.length === 0 ? (
+        <EmptyState
+          icon={cfg.icon}
+          title={query ? 'Nothing matches your search' : cfg.empty}
+          text={query ? 'Try different words.' : undefined}
+          action={!query ? <button onClick={openAdd} className="text-xs text-amber-400 hover:text-amber-300">{cfg.addLabel}</button> : undefined}
+        />
       ) : groups.map(g => (
         <div key={g.name} className="space-y-2">
           {g.name && (
@@ -286,14 +292,14 @@ export function Notebook() {
 
       {/* Modal */}
       {modal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4" style={{ backgroundColor: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
-          onClick={e => e.target === e.currentTarget && setModal(false)}>
-          <div className="w-full max-w-lg rounded-xl border border-slate-700 overflow-hidden" style={{ backgroundColor: '#111' }}>
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
-              <h3 className="text-white font-semibold">{editing ? 'Edit' : cfg.addLabel}</h3>
-              <button onClick={() => setModal(false)} className="text-slate-500 hover:text-white"><X className="w-4 h-4" /></button>
-            </div>
-            <div className="px-5 py-4 space-y-3 max-h-[70vh] overflow-y-auto">
+        <Modal title={editing ? 'Edit' : cfg.addLabel} onClose={() => setModal(false)}
+          footer={<>
+              <button onClick={() => setModal(false)} className="h-9 px-4 text-xs rounded-md border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800">Cancel</button>
+              <button onClick={submit} disabled={!title.trim() || saving} className="h-9 px-4 text-xs rounded-md bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1.5 disabled:opacity-40">
+                <Save className="w-3.5 h-3.5" />{saving ? 'Saving…' : 'Save'}
+              </button>
+          </>}>
+          <div className="space-y-3">
               {error && <p className="text-xs text-red-400">{error}</p>}
               <label className="block space-y-1 text-xs text-slate-400">{cfg.titleLabel} *
                 <input value={title} onChange={e => setTitle(e.target.value)} placeholder={cfg.titlePlaceholder} className={inputCls} autoFocus />
@@ -321,15 +327,8 @@ export function Notebook() {
                   <textarea value={body} onChange={e => setBody(e.target.value)} rows={6} className={textareaCls} />
                 </label>
               )}
-            </div>
-            <div className="px-5 py-4 border-t border-slate-800 flex justify-end gap-2">
-              <button onClick={() => setModal(false)} className="h-9 px-4 text-xs rounded-md border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800">Cancel</button>
-              <button onClick={submit} disabled={!title.trim() || saving} className="h-9 px-4 text-xs rounded-md bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1.5 disabled:opacity-40">
-                <Save className="w-3.5 h-3.5" />{saving ? 'Saving…' : 'Save'}
-              </button>
-            </div>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

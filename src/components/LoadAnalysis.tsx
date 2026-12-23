@@ -4,6 +4,12 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from './ui/
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, ScatterChart, Scatter, ZAxis, ReferenceLine, Legend } from 'recharts';
 import { Target, Activity, BarChart3, TrendingDown, TrendingUp, ChevronDown, ChevronUp, Zap } from 'lucide-react';
 import { RangeSession, Rifle, Load } from '../types';
+import { PageHeader } from './ui/PageHeader';
+import { StatCard } from './ui/StatCard';
+
+// Shared chart palette so every plot reads as one system.
+const CHART = { axis: '#94a3b8', grid: '#334155', amber: '#d97706', blue: '#3b82f6' };
+const TOOLTIP_STYLE = { backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '8px', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.5)' };
 
 interface LoadAnalysisProps {
   sessions: RangeSession[];
@@ -326,9 +332,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div><h2 className="text-2xl font-bold text-white">Load Analysis</h2></div>
-      </div>
+      <PageHeader title="Load Analysis" subtitle="Compare loads by group size and velocity consistency." />
 
       {/* Rifle Selector */}
       <Card className="bg-slate-900 border-slate-800 card-tactical">
@@ -429,50 +433,28 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
       {selectedRifleId && rifleStats ? (
         <div className="space-y-6">
           {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <Card className="bg-slate-900 border-slate-800 card-tactical">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-slate-400">Total Groups</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="stat-readout">{rifleStats.totalGroups}</div>
-                <div className="mt-2 pt-2 border-t border-slate-800">
-                  <p className="text-xs text-slate-400"><span className="text-slate-600">Average group size:</span> {rifleStats.avgGroupSize > 0 ? `${rifleStats.avgGroupSize.toFixed(4)}"` : '--'}</p>
-                </div>
-              </CardContent>
-            </Card>
-            <Card className="bg-slate-900 border-slate-800 card-tactical">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-slate-400">Best Group Size</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="stat-readout">{rifleStats.bestGroupSize > 0 ? `${rifleStats.bestGroupSize.toFixed(4)}"` : '--'}</div>
-                {rifleStats.bestLoad && (
-                  <div className="mt-2 pt-2 border-t border-slate-800 space-y-0.5">
-                    {selectedRifle?.caliber && (
-                      <p className="text-xs text-slate-400"><span className="text-slate-600">Caliber:</span> {selectedRifle.caliber}</p>
-                    )}
-                    {rifleStats.bestLoad.bulletId && (
-                      <p className="text-xs text-slate-400"><span className="text-slate-600">Bullet:</span> {rifleStats.bestLoad.bulletId}{(rifleStats.bestLoad as any).weight ? ` · ${(rifleStats.bestLoad as any).weight}gr` : ''}</p>
-                    )}
-                    {rifleStats.bestLoad.charge > 0 && (
-                      <p className="text-xs text-slate-400"><span className="text-slate-600">Charge:</span> {rifleStats.bestLoad.charge}gr</p>
-                    )}
-                  </div>
-                )}
-              </CardContent>
-            </Card>
-            <Card className="bg-slate-900 border-slate-800 card-tactical">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-slate-400">Average Velocity SD</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="stat-readout">{rifleStats.avgVelSd > 0 ? `${rifleStats.avgVelSd.toFixed(1)}` : '--'}</div>
-                <div className="mt-2 pt-2 border-t border-slate-800">
-                  <p className="text-xs text-slate-400"><span className="text-slate-600">Average velocity ES:</span> {rifleStats.avgVelEs > 0 ? `${rifleStats.avgVelEs.toFixed(1)} fps` : '--'}</p>
-                </div>
-              </CardContent>
-            </Card>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <StatCard
+              label="Total Groups"
+              value={rifleStats.totalGroups.toLocaleString()}
+              detail={<><span className="text-slate-600">Average group size:</span> {rifleStats.avgGroupSize > 0 ? `${rifleStats.avgGroupSize.toFixed(4)}"` : '--'}</>}
+            />
+            <StatCard
+              label="Best Group Size"
+              value={rifleStats.bestGroupSize > 0 ? `${rifleStats.bestGroupSize.toFixed(4)}"` : '--'}
+              detail={rifleStats.bestLoad ? (
+                <span className="block space-y-0.5">
+                  {selectedRifle?.caliber && <span className="block"><span className="text-slate-600">Caliber:</span> {selectedRifle.caliber}</span>}
+                  {rifleStats.bestLoad.bulletId && <span className="block"><span className="text-slate-600">Bullet:</span> {rifleStats.bestLoad.bulletId}{(rifleStats.bestLoad as any).weight ? ` · ${(rifleStats.bestLoad as any).weight}gr` : ''}</span>}
+                  {rifleStats.bestLoad.charge > 0 && <span className="block"><span className="text-slate-600">Charge:</span> {rifleStats.bestLoad.charge}gr</span>}
+                </span>
+              ) : undefined}
+            />
+            <StatCard
+              label="Average Velocity SD"
+              value={rifleStats.avgVelSd > 0 ? rifleStats.avgVelSd.toFixed(1) : '--'}
+              detail={<><span className="text-slate-600">Average velocity ES:</span> {rifleStats.avgVelEs > 0 ? `${rifleStats.avgVelEs.toFixed(1)} fps` : '--'}</>}
+            />
           </div>
 
           {/* Plot selector */}
@@ -536,11 +518,11 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                     <ScatterChart margin={{ top: 10, right: 80, bottom: 40, left: 60 }}>
                       <CartesianGrid vertical={false} horizontal={false} />
                       {(customYAxis ? customYAxis.ticks : (velTrendYAxis.ticks || [])).map((t: number) => (
-                        <ReferenceLine key={t} y={t} stroke="#334155" strokeWidth={1} />
+                        <ReferenceLine key={t} y={t} stroke={CHART.grid} strokeWidth={1} />
                       ))}
-                      <XAxis type="number" dataKey="charge" stroke="#94a3b8" fontSize={11}
-                        axisLine={{ stroke: "#334155", strokeWidth: 1 }}
-                        tickLine={{ stroke: "#334155", strokeWidth: 1 }}
+                      <XAxis type="number" dataKey="charge" stroke={CHART.axis} fontSize={12}
+                        axisLine={{ stroke: CHART.grid, strokeWidth: 1 }}
+                        tickLine={{ stroke: CHART.grid, strokeWidth: 1 }}
                         ticks={velTrendXTicks}
                         domain={velTrendXDomain}
                         height={65}
@@ -549,35 +531,35 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                           const label = raw.toString().replace(/gr$/i, '').trim();
                           return (
                             <g transform={`translate(${x},${y})`}>
-                              <text x={8} y={0} dy={8} transform="rotate(0)" textAnchor="end" fill="#94a3b8" fontSize={11}>{label}</text>
+                              <text x={8} y={0} dy={8} transform="rotate(0)" textAnchor="end" fill={CHART.axis} fontSize={12}>{label}</text>
                             </g>
                           );
                         }}
-                        label={{ value: 'Charge (gr)', position: 'insideBottom', offset: 10, fill: '#94a3b8', fontSize: 16 }}
+                        label={{ value: 'Charge (gr)', position: 'insideBottom', offset: 10, fill: CHART.axis, fontSize: 16 }}
                       />
-                      <YAxis type="number" dataKey="velocity" stroke="#94a3b8" fontSize={11}
-                        tickLine={{ stroke: "#334155", strokeWidth: 1 }}
-                        axisLine={{ stroke: "#334155", strokeWidth: 1 }}
+                      <YAxis type="number" dataKey="velocity" stroke={CHART.axis} fontSize={12}
+                        tickLine={{ stroke: CHART.grid, strokeWidth: 1 }}
+                        axisLine={{ stroke: CHART.grid, strokeWidth: 1 }}
                         domain={customYAxis ? customYAxis.domain : velTrendYAxis.domain}
                         ticks={customYAxis ? customYAxis.ticks : velTrendYAxis.ticks}
                         width={52}
-                        label={{ value: 'Velocity (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
+                        label={{ value: 'Velocity (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: CHART.axis, style: { textAnchor: 'middle' } }}
                       />
-                      <Tooltip cursor={false} contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }}
+                      <Tooltip cursor={false} contentStyle={TOOLTIP_STYLE}
                         content={({ payload }: any) => {
                           if (!payload || payload.length === 0) return null;
                           const d = payload[0]?.payload;
                           return (
-                            <div style={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '8px 12px', fontSize: '12px' }}>
+                            <div style={{ ...TOOLTIP_STYLE, padding: '8px 12px' }}>
                               <p style={{ color: '#f59e0b', fontWeight: 600, marginBottom: 2 }}>{d?.chargeLabel}{d?.date ? ` · ${d?.date}` : ''}</p>
-                              {d?.temp != null && d.temp !== 0 && <p style={{ color: '#94a3b8', marginBottom: 2 }}>Temp: {d.temp}°F</p>}
-                              <p style={{ color: d?.date ? '#d97706' : '#3b82f6', fontWeight: 600 }}>{d?.velocity} fps{!d?.date ? ' (mean)' : ''}</p>
+                              {d?.temp != null && d.temp !== 0 && <p style={{ color: CHART.axis, marginBottom: 2 }}>Temp: {d.temp}°F</p>}
+                              <p style={{ color: d?.date ? CHART.amber : CHART.blue, fontWeight: 600 }}>{d?.velocity} fps{!d?.date ? ' (mean)' : ''}</p>
                             </div>
                           );
                         }}
                       />
-                      <Scatter data={velTrendData} fill="#d97706" opacity={0.7} r={4} />
-                      <Scatter data={velTrendMeans} fill="#3b82f6" r={6} line={{ stroke: '#3b82f6', strokeWidth: 2 }} lineType="joint" />
+                      <Scatter data={velTrendData} fill={CHART.amber} opacity={0.7} r={4} />
+                      <Scatter data={velTrendMeans} fill={CHART.blue} r={6} line={{ stroke: CHART.blue, strokeWidth: 2 }} lineType="joint" />
                     </ScatterChart>
                   </ResponsiveContainer>
                 </div>
@@ -638,24 +620,24 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                     <div style={{ flex: 1, minWidth: 0, height: 280 }}>
                       <ResponsiveContainer width="100%" height="100%">
                         <LineChart margin={{ top: 10, right: 10, bottom: 40, left: 60 }}>
-                          <CartesianGrid vertical={false} stroke="#334155" strokeWidth={1} />
-                          <XAxis type="number" dataKey="shot" stroke="#94a3b8" fontSize={11}
-                            axisLine={{ stroke: "#334155", strokeWidth: 1 }}
+                          <CartesianGrid vertical={false} stroke={CHART.grid} strokeWidth={1} />
+                          <XAxis type="number" dataKey="shot" stroke={CHART.axis} fontSize={12}
+                            axisLine={{ stroke: CHART.grid, strokeWidth: 1 }}
                             tick={({ x, y, payload }: any) => {
                               const val = payload.value;
                               const isLabeled = val % 2 === 0 && val > 0;
                               return (
                                 <g transform={`translate(${x},${y})`}>
                                   <line x1={0} y1={0} x2={0} y2={isLabeled ? 4 : 3} stroke="#475569" strokeWidth={1} />
-                                  {isLabeled && <text x={0} y={12} textAnchor="middle" fill="#94a3b8" fontSize={11}>{val}</text>}
+                                  {isLabeled && <text x={0} y={12} textAnchor="middle" fill={CHART.axis} fontSize={12}>{val}</text>}
                                 </g>
                               );
                             }}
                             ticks={(() => { const maxShot = Math.max(...velTraceData.filter((g: any) => selectedTraceGroups.includes(g.groupKey)).flatMap((g: any) => g.points.map((p: any) => p.shot)), 1); return Array.from({ length: maxShot }, (_, i) => i + 1); })()}
                             domain={(() => { const maxShot = Math.max(...velTraceData.filter((g: any) => selectedTraceGroups.includes(g.groupKey)).flatMap((g: any) => g.points.map((p: any) => p.shot)), 1); return [0, maxShot + 1]; })()}
-                            label={{ value: 'Shot #', position: 'insideBottom', offset: -10, fill: '#94a3b8' }}
+                            label={{ value: 'Shot #', position: 'insideBottom', offset: -10, fill: CHART.axis }}
                           />
-                          <YAxis stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }} axisLine={{ stroke: "#334155", strokeWidth: 1 }}
+                          <YAxis stroke={CHART.axis} fontSize={12} tickLine={{ stroke: CHART.grid, strokeWidth: 1 }} axisLine={{ stroke: CHART.grid, strokeWidth: 1 }}
                             domain={(() => {
                               const allVels = velTraceData.filter((g: any) => selectedTraceGroups.includes(g.groupKey)).flatMap((g: any) => g.points.map((p: any) => p.velocity));
                               if (allVels.length === 0) return ['auto', 'auto'];
@@ -675,11 +657,11 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                               return ticks;
                             })()}
                             width={52}
-                            label={{ value: 'Velocity (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
+                            label={{ value: 'Velocity (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: CHART.axis, style: { textAnchor: 'middle' } }}
                           />
                           <Tooltip active={false} content={() => null} />
                           {(() => {
-                            const COLORS = ['#d97706','#3b82f6','#22c55e','#a855f7','#ef4444','#06b6d4','#f97316','#84cc16'];
+                            const COLORS = [CHART.amber,CHART.blue,'#22c55e','#a855f7','#ef4444','#06b6d4','#f97316','#84cc16'];
                             return velTraceData.filter((g: any) => selectedTraceGroups.includes(g.groupKey)).map((g: any, i: number) => (
                               <Line key={g.groupKey} data={g.points} type="linear" dataKey="velocity" name={g.label}
                                 stroke={COLORS[i % COLORS.length]} strokeWidth={2}
@@ -694,11 +676,11 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                     </div>
                     <div style={{ flexShrink: 0, paddingTop: 10, maxWidth: 160, display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {velTraceData.filter((g: any) => selectedTraceGroups.includes(g.groupKey)).map((g: any, i: number) => {
-                        const COLORS = ['#d97706','#3b82f6','#22c55e','#a855f7','#ef4444','#06b6d4','#f97316','#84cc16'];
+                        const COLORS = [CHART.amber,CHART.blue,'#22c55e','#a855f7','#ef4444','#06b6d4','#f97316','#84cc16'];
                         return (
                           <div key={g.groupKey} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                             <div style={{ width: 20, height: 2, backgroundColor: COLORS[i % COLORS.length], flexShrink: 0 }} />
-                            <span style={{ fontSize: 10, color: '#94a3b8', lineHeight: 1.3, wordBreak: 'break-word' }}>{g.label}</span>
+                            <span style={{ fontSize: 10, color: CHART.axis, lineHeight: 1.3, wordBreak: 'break-word' }}>{g.label}</span>
                           </div>
                         );
                       })}
@@ -730,9 +712,9 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                   <div style={{ height: 300, flex: 1, minWidth: 0 }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <ScatterChart margin={{ top: 10, right: 20, bottom: 40, left: 60 }}>
-                        <CartesianGrid stroke="#334155" strokeDasharray="3 3" />
-                        <XAxis type="number" dataKey="x" name="Velocity SD" stroke="#94a3b8" fontSize={11} tickLine={false} axisLine={{ stroke: "#334155", strokeWidth: 1 }} label={{ value: 'Velocity SD (fps)', position: 'insideBottom', offset: -10, fill: '#94a3b8' }} />
-                        <YAxis type="number" dataKey="activeY" name={matrixMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }} axisLine={{ stroke: "#334155", strokeWidth: 1 }} width={52}
+                        <CartesianGrid stroke={CHART.grid} strokeDasharray="3 3" />
+                        <XAxis type="number" dataKey="x" name="Velocity SD" stroke={CHART.axis} fontSize={12} tickLine={false} axisLine={{ stroke: CHART.grid, strokeWidth: 1 }} label={{ value: 'Velocity SD (fps)', position: 'insideBottom', offset: -10, fill: CHART.axis }} />
+                        <YAxis type="number" dataKey="activeY" name={matrixMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} stroke={CHART.axis} fontSize={12} tickLine={{ stroke: CHART.grid, strokeWidth: 1 }} axisLine={{ stroke: CHART.grid, strokeWidth: 1 }} width={52}
                           domain={(() => {
                             const mn2 = parseFloat(matrixYMin), mx2 = parseFloat(matrixYMax);
                             if (!isNaN(mn2) && !isNaN(mx2) && mx2 > mn2) return [mn2, mx2];
@@ -761,7 +743,7 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                             return ticks;
                           })()}
                           tickFormatter={(v: number) => matrixUnit === 'moa' ? (inchesToMoa(v, avgDistanceYards)?.toFixed(2) ?? v.toFixed(2)) : v.toFixed(3)}
-                          label={{ value: matrixUnit === 'moa' ? `${matrixMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} (MOA)` : `${matrixMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} (in)`, angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }} />
+                          label={{ value: matrixUnit === 'moa' ? `${matrixMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} (MOA)` : `${matrixMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} (in)`, angle: -90, position: 'insideLeft', offset: -5, fill: CHART.axis, style: { textAnchor: 'middle' } }} />
                         <ZAxis type="number" dataKey="z" range={[50, 300]} name="Groups" />
                         {velThreshold && !isNaN(parseFloat(velThreshold)) && (
                           <ReferenceLine x={parseFloat(velThreshold)} stroke="#22c55e" strokeWidth={2} strokeDasharray="4 2" />
@@ -776,11 +758,11 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                           const yVal = matrixUnit === 'moa' ? (inchesToMoa(rawY, avgDistanceYards)?.toFixed(2) ?? rawY?.toFixed(3)) : rawY?.toFixed(3) + '"';
                           const metricLabel = matrixMetric === 'groupSize' ? 'Avg Group Size' : 'Avg Mean Radius';
                           return (
-                            <div style={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px', padding: '8px 12px', fontSize: '12px' }}>
+                            <div style={{ ...TOOLTIP_STYLE, padding: '8px 12px' }}>
                               <p style={{ color: '#f59e0b', fontWeight: 600 }}>{d?.name}</p>
                               <p style={{ color: '#f8fafc' }}>Avg Vel SD: {d?.x} fps</p>
                               <p style={{ color: '#f8fafc' }}>{metricLabel}: {yVal}{matrixUnit === 'moa' ? ' MOA' : ''}</p>
-                              <p style={{ color: '#94a3b8' }}>Groups: {d?.z}</p>
+                              <p style={{ color: CHART.axis }}>Groups: {d?.z}</p>
                             </div>
                           );
                         }} />
@@ -916,16 +898,16 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                             const rawVal = nodeMetric === 'groupSize' ? d.avgGroupSize : d.avgMeanRadius;
                             return accuracyUnit === 'moa' ? (inchesToMoa(rawVal, avgDistanceYards) ?? rawVal) : rawVal;
                           })).ticks.map((t: number) => (
-                          <ReferenceLine key={t} y={t} stroke="#334155" strokeWidth={1} />
+                          <ReferenceLine key={t} y={t} stroke={CHART.grid} strokeWidth={1} />
                         ))}
-                        <XAxis dataKey="label" type="category" stroke="#94a3b8" fontSize={11}
-                          tickLine={{ stroke: "#334155", strokeWidth: 1 }}
-                          axisLine={{ stroke: "#334155", strokeWidth: 1 }} interval={0}
-                          label={{ value: 'Charge (gr)', position: 'insideBottom', offset: -10, fill: '#94a3b8' }}
+                        <XAxis dataKey="label" type="category" stroke={CHART.axis} fontSize={12}
+                          tickLine={{ stroke: CHART.grid, strokeWidth: 1 }}
+                          axisLine={{ stroke: CHART.grid, strokeWidth: 1 }} interval={0}
+                          label={{ value: 'Charge (gr)', position: 'insideBottom', offset: -10, fill: CHART.axis }}
                           tickFormatter={(v: string) => v.replace(/gr$/, '').trim()}
                         />
-                        <YAxis stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }}
-                          axisLine={{ stroke: "#334155", strokeWidth: 1 }}
+                        <YAxis stroke={CHART.axis} fontSize={12} tickLine={{ stroke: CHART.grid, strokeWidth: 1 }}
+                          axisLine={{ stroke: CHART.grid, strokeWidth: 1 }}
                           domain={uniformTicks(chartData
                             .filter((d: any) => nodeMetric === 'groupSize' ? d.avgGroupSize > 0 : d.avgMeanRadius > 0)
                             .map((d: any) => {
@@ -939,12 +921,12 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                               return accuracyUnit === 'moa' ? (inchesToMoa(rawVal, avgDistanceYards) ?? rawVal) : rawVal;
                             })).ticks}
                           tickFormatter={(v: number) => accuracyUnit === 'moa' ? v.toFixed(2) : v.toFixed(3)} width={52}
-                          label={{ value: `${nodeMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} (${accuracyUnit === 'moa' ? 'MOA' : 'in'})`, angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
+                          label={{ value: `${nodeMetric === 'groupSize' ? 'Group Size' : 'Mean Radius'} (${accuracyUnit === 'moa' ? 'MOA' : 'in'})`, angle: -90, position: 'insideLeft', offset: -5, fill: CHART.axis, style: { textAnchor: 'middle' } }}
                         />
-                        <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }}
+                        <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: CHART.axis }}
                           formatter={(value: number) => [accuracyUnit === 'moa' ? `${value.toFixed(2)} MOA` : `${value.toFixed(3)}"`, nodeMetric === 'groupSize' ? 'Avg Group Size' : 'Avg Mean Radius']}
                           labelFormatter={(label: any) => `Charge value: ${label}`} />
-                        <Line type="monotone" dataKey="displayVal" stroke="#d97706" strokeWidth={2} dot={{ fill: '#d97706', r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
+                        <Line type="monotone" dataKey="displayVal" stroke={CHART.amber} strokeWidth={2} dot={{ fill: CHART.amber, r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
                       </LineChart>
                     </ResponsiveContainer>
                   </div>
@@ -973,22 +955,22 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                 <div style={{ height: 220, width: '100%' }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={chartData} margin={{ top: 10, right: 80, bottom: 40, left: 60 }}>
-                      <CartesianGrid vertical={false} stroke="#334155" strokeWidth={1} />
-                      <XAxis dataKey="label" type="category" stroke="#94a3b8" fontSize={11}
-                        tickLine={{ stroke: "#334155", strokeWidth: 1 }}
-                        axisLine={{ stroke: "#334155", strokeWidth: 1 }} interval={0}
-                        label={{ value: 'Charge (gr)', position: 'insideBottom', offset: -10, fill: '#94a3b8' }}
+                      <CartesianGrid vertical={false} stroke={CHART.grid} strokeWidth={1} />
+                      <XAxis dataKey="label" type="category" stroke={CHART.axis} fontSize={12}
+                        tickLine={{ stroke: CHART.grid, strokeWidth: 1 }}
+                        axisLine={{ stroke: CHART.grid, strokeWidth: 1 }} interval={0}
+                        label={{ value: 'Charge (gr)', position: 'insideBottom', offset: -10, fill: CHART.axis }}
                         tickFormatter={(v: string) => v.replace(/gr$/, '').trim()}
                       />
-                      <YAxis stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }}
-                        axisLine={{ stroke: "#334155", strokeWidth: 1 }}
+                      <YAxis stroke={CHART.axis} fontSize={12} tickLine={{ stroke: CHART.grid, strokeWidth: 1 }}
+                        axisLine={{ stroke: CHART.grid, strokeWidth: 1 }}
                         domain={uniformTicks(chartData.filter((d: any) => d.avgVelSd > 0).map((d: any) => d.avgVelSd)).domain}
                         ticks={uniformTicks(chartData.filter((d: any) => d.avgVelSd > 0).map((d: any) => d.avgVelSd)).ticks}
                         width={52}
-                        label={{ value: 'Velocity SD (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
+                        label={{ value: 'Velocity SD (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: CHART.axis, style: { textAnchor: 'middle' } }}
                       />
-                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }} formatter={(value: number) => [value.toFixed(1), 'Avg SD']} labelFormatter={(label: any) => `${label}`} />
-                      <Line type="monotone" dataKey="avgVelSd" stroke="#3b82f6" strokeWidth={2} dot={{ fill: '#3b82f6', r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
+                      <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: CHART.axis }} formatter={(value: number) => [value.toFixed(1), 'Avg SD']} labelFormatter={(label: any) => `${label}`} />
+                      <Line type="monotone" dataKey="avgVelSd" stroke={CHART.blue} strokeWidth={2} dot={{ fill: CHART.blue, r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -1016,24 +998,24 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                 <div style={{ height: 220, width: '100%' }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={depthChartData.filter((d: any) => d.avgGroupSize > 0)} margin={{ top: 10, right: 80, bottom: 40, left: 60 }}>
-                      <CartesianGrid vertical={false} stroke="#334155" strokeWidth={1} />
-                      <XAxis dataKey="label" type="category" stroke="#94a3b8" fontSize={11}
-                        tickLine={{ stroke: "#334155", strokeWidth: 1 }}
-                        axisLine={{ stroke: "#334155", strokeWidth: 1 }} interval={0}
-                        label={{ value: 'Distance from Lands (in)', position: 'insideBottom', offset: -10, fill: '#94a3b8', style: { fontSize: '11px' } }}
+                      <CartesianGrid vertical={false} stroke={CHART.grid} strokeWidth={1} />
+                      <XAxis dataKey="label" type="category" stroke={CHART.axis} fontSize={12}
+                        tickLine={{ stroke: CHART.grid, strokeWidth: 1 }}
+                        axisLine={{ stroke: CHART.grid, strokeWidth: 1 }} interval={0}
+                        label={{ value: 'Distance from Lands (in)', position: 'insideBottom', offset: -10, fill: CHART.axis, style: { fontSize: '11px' } }}
                       />
-                      <YAxis stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }}
-                        axisLine={{ stroke: "#334155", strokeWidth: 1 }}
+                      <YAxis stroke={CHART.axis} fontSize={12} tickLine={{ stroke: CHART.grid, strokeWidth: 1 }}
+                        axisLine={{ stroke: CHART.grid, strokeWidth: 1 }}
                         domain={uniformTicks(depthChartData.filter((d: any) => d.avgGroupSize > 0).map((d: any) => d.avgGroupSize)).domain}
                         ticks={uniformTicks(depthChartData.filter((d: any) => d.avgGroupSize > 0).map((d: any) => d.avgGroupSize)).ticks}
                         tickFormatter={(v: number) => v.toFixed(3)} width={52}
-                        label={{ value: 'Group Size (in)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
+                        label={{ value: 'Group Size (in)', angle: -90, position: 'insideLeft', offset: -5, fill: CHART.axis, style: { textAnchor: 'middle' } }}
                       />
-                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }}
+                      <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: CHART.axis }}
                         formatter={(value: number) => [`${value.toFixed(3)}"`, 'Avg Group Size']}
                         labelFormatter={(label: any) => `Depth: ${label}`}
                       />
-                      <Line type="monotone" dataKey="avgGroupSize" stroke="#d97706" strokeWidth={2} dot={{ fill: '#d97706', r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="avgGroupSize" stroke={CHART.amber} strokeWidth={2} dot={{ fill: CHART.amber, r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>
@@ -1061,24 +1043,24 @@ export function LoadAnalysis({ sessions, rifles, loads, ammo = [] }: LoadAnalysi
                 <div style={{ height: 220, width: '100%' }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <LineChart data={depthChartData.filter((d: any) => d.avgVelSd > 0)} margin={{ top: 10, right: 80, bottom: 40, left: 60 }}>
-                      <CartesianGrid vertical={false} stroke="#334155" strokeWidth={1} />
-                      <XAxis dataKey="label" type="category" stroke="#94a3b8" fontSize={11}
-                        tickLine={{ stroke: "#334155", strokeWidth: 1 }}
-                        axisLine={{ stroke: "#334155", strokeWidth: 1 }} interval={0}
-                        label={{ value: 'Distance from Lands (in)', position: 'insideBottom', offset: -10, fill: '#94a3b8', style: { fontSize: '11px' } }}
+                      <CartesianGrid vertical={false} stroke={CHART.grid} strokeWidth={1} />
+                      <XAxis dataKey="label" type="category" stroke={CHART.axis} fontSize={12}
+                        tickLine={{ stroke: CHART.grid, strokeWidth: 1 }}
+                        axisLine={{ stroke: CHART.grid, strokeWidth: 1 }} interval={0}
+                        label={{ value: 'Distance from Lands (in)', position: 'insideBottom', offset: -10, fill: CHART.axis, style: { fontSize: '11px' } }}
                       />
-                      <YAxis stroke="#94a3b8" fontSize={11} tickLine={{ stroke: "#334155", strokeWidth: 1 }}
-                        axisLine={{ stroke: "#334155", strokeWidth: 1 }}
+                      <YAxis stroke={CHART.axis} fontSize={12} tickLine={{ stroke: CHART.grid, strokeWidth: 1 }}
+                        axisLine={{ stroke: CHART.grid, strokeWidth: 1 }}
                         domain={uniformTicks(depthChartData.filter((d: any) => d.avgVelSd > 0).map((d: any) => d.avgVelSd)).domain}
                         ticks={uniformTicks(depthChartData.filter((d: any) => d.avgVelSd > 0).map((d: any) => d.avgVelSd)).ticks}
                         width={52}
-                        label={{ value: 'Velocity SD (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: '#94a3b8', style: { textAnchor: 'middle' } }}
+                        label={{ value: 'Velocity SD (fps)', angle: -90, position: 'insideLeft', offset: -5, fill: CHART.axis, style: { textAnchor: 'middle' } }}
                       />
-                      <Tooltip contentStyle={{ backgroundColor: '#1e293b', border: '1px solid #334155', borderRadius: '8px' }} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: '#94a3b8' }}
+                      <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: CHART.axis }}
                         formatter={(value: number) => [value.toFixed(1), 'Avg SD']}
                         labelFormatter={(label: any) => `Depth: ${label}`}
                       />
-                      <Line type="monotone" dataKey="avgVelSd" stroke="#3b82f6" strokeWidth={2} dot={{ fill: '#3b82f6', r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
+                      <Line type="monotone" dataKey="avgVelSd" stroke={CHART.blue} strokeWidth={2} dot={{ fill: CHART.blue, r: 5 }} activeDot={{ r: 7 }} isAnimationActive={false} />
                     </LineChart>
                   </ResponsiveContainer>
                 </div>

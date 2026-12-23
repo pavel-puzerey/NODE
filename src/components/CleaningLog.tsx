@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
 import { Trash2, ChevronDown, ChevronUp, Plus, Wrench } from 'lucide-react';
 import { Rifle } from '../types';
 import { useCleaningLog, CleaningEntry } from '../hooks/useSupabaseData';
@@ -85,22 +86,22 @@ export function CleaningLog({ rifles }: CleaningLogProps) {
         <h2 className="text-2xl font-bold text-white">Cleaning Log</h2>
       </div>
 
-      {/* Rifle tabs */}
+      {/* Rifle selector */}
       {rifles.length > 0 && (
-        <div className="flex flex-wrap gap-2">
-          {rifles.map(r => (
-            <button
-              key={r.id}
-              onClick={() => setSelectedRifleId(r.id)}
-              className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
-                selectedRifleId === r.id
-                  ? 'bg-amber-600 text-white'
-                  : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700'
-              }`}
-            >
-              {r.caliber} — {r.action}
-            </button>
-          ))}
+        <div className="space-y-2 max-w-sm">
+          <Label className="text-slate-400 text-xs uppercase tracking-widest">Select Rifle</Label>
+          <Select value={selectedRifleId} onValueChange={v => { setSelectedRifleId(v); setAdding(false); }}>
+            <SelectTrigger className="bg-slate-900 border-slate-700 text-white">
+              <SelectValue placeholder="Choose a rifle…" />
+            </SelectTrigger>
+            <SelectContent className="bg-slate-900 border-slate-700 max-h-60 overflow-y-auto">
+              {rifles.map(r => (
+                <SelectItem key={r.id} value={r.id} className="text-white">
+                  {r.caliber} — {r.action}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
       )}
 

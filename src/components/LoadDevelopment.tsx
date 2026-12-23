@@ -7,6 +7,9 @@ import { Textarea } from '../components/ui/textarea';
 import { Plus, Edit, Trash2, Save, X, Beaker, Package, Zap, Copy, Star, ChevronDown, ChevronUp } from 'lucide-react';
 import { Load } from '../types';
 import { generateId } from '../utils/id';
+import { useToast } from './ui/toast';
+import { PageHeader, HeaderButton } from './ui/PageHeader';
+import { EmptyState } from './ui/EmptyState';
 
 interface LoadFormProps {
   data: Partial<Load>;
@@ -154,6 +157,7 @@ interface LoadDevelopmentProps {
 }
 
 export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
+  const toast = useToast();
   const [isAdding, setIsAdding] = useState(false);
   const [expandedBullets, setExpandedBullets] = useState<Set<string>>(new Set());
   const [favorites, setFavorites] = useState<Set<string>>(new Set());
@@ -178,7 +182,7 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
 
   const handleAdd = () => {
     if (!newLoad.bulletId || !newLoad.charge) {
-      alert('Bullet and Charge Weight are required');
+      toast('Bullet and charge weight are required.', 'error');
       return;
     }
 
@@ -200,6 +204,7 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
     };
 
     setLoads([...loads, load]);
+    toast('Load recipe saved');
     setNewLoad({
       bulletId: '',
       caseId: '',
@@ -260,14 +265,11 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-white">Load Recipes</h2>
-        {!isAdding && loads.length > 0 && (
-          <button onClick={() => setIsAdding(true)} className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white border border-slate-600 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors">
-            <Plus className="w-3.5 h-3.5" />New Load
-          </button>
-        )}
-      </div>
+      <PageHeader
+        title="Load Recipes"
+        subtitle="Bullet, powder, charge and seating details for every load."
+        actions={!isAdding && loads.length > 0 ? <HeaderButton icon={Plus} onClick={() => setIsAdding(true)}>New Load</HeaderButton> : undefined}
+      />
 
       {isAdding && (
         <Card className="bg-slate-800 border-slate-700 border-2 border-dashed border-slate-600">
@@ -422,14 +424,12 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
       </div>
 
       {loads.length === 0 && !isAdding && (
-        <div
-          onClick={() => setIsAdding(true)}
-          className="text-center py-12 text-slate-500 border-2 border-dashed border-slate-700 rounded-lg cursor-pointer hover:border-amber-600 hover:bg-slate-900/50 transition-colors"
-        >
-          <Plus className="w-12 h-12 mx-auto mb-3 opacity-50" />
-          <p className="text-lg font-medium text-slate-400">Add your first load recipe</p>
-          <p className="text-sm">Click to start documenting your loads.</p>
-        </div>
+        <EmptyState
+          icon={Beaker}
+          title="Add your first load recipe"
+          text="Document bullet, powder, charge and seating depth so range sessions can be tied to a load."
+          action={<HeaderButton icon={Plus} onClick={() => setIsAdding(true)}>New Load</HeaderButton>}
+        />
       )}
     </div>
   );

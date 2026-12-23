@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { X, Play, Square, Plus, Trash2, Volume2, Upload } from 'lucide-react';
+import { Play, Square, Plus, Trash2, Volume2, Upload } from 'lucide-react';
 import {
   useTimerSettings, SoundEngine, PRESETS, MAX_CUSTOM_SOUND_BYTES,
   SoundSpec, TimerWarning, PresetName,
 } from '../hooks/useDrillTimer';
 import { generateId } from '../utils/id';
+import { Modal } from './ui/Modal';
 
 const fieldCls = 'bg-slate-950 border border-slate-700 text-white text-sm rounded-md px-2 h-9 focus:outline-none focus:border-amber-600';
 
@@ -178,21 +179,13 @@ export function DrillTimer({ drillName, initialPar, onClose }: {
   const clockColor = phase === 'done' ? 'text-red-400' : phase === 'delay' ? 'text-slate-400' : 'text-amber-400';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-4"
-      style={{ backgroundColor: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
-      onClick={e => e.target === e.currentTarget && !running && onClose()}
+    <Modal
+      title="Par Timer"
+      subtitle={drillName}
+      onClose={() => { cancel(); onClose(); }}
+      dismissible={!running}
     >
-      <div className="w-full max-w-lg rounded-xl border border-slate-700 overflow-hidden" style={{ backgroundColor: '#111' }}>
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
-          <div>
-            <h3 className="text-white font-semibold">Par Timer</h3>
-            {drillName && <p className="text-xs text-slate-500 mt-0.5">{drillName}</p>}
-          </div>
-          <button onClick={() => { cancel(); onClose(); }} className="text-slate-500 hover:text-white"><X className="w-4 h-4" /></button>
-        </div>
-
-        <div className="px-5 py-4 space-y-4 max-h-[75vh] overflow-y-auto">
+      <div className="space-y-4">
           {/* Clock */}
           <div className={`rounded-lg border border-slate-800 text-center py-6 transition-colors ${flash ? 'bg-amber-500/20' : 'bg-slate-950'}`}>
             <p className="text-[10px] uppercase tracking-widest text-slate-500">
@@ -266,8 +259,7 @@ export function DrillTimer({ drillName, initialPar, onClose }: {
             </div>
           </fieldset>
           <p className="text-[10px] text-slate-600">Settings are saved to your account. Custom sounds should be short clips under {Math.round(MAX_CUSTOM_SOUND_BYTES / 1024)} KB. Keep the screen on and the volume up while running.</p>
-        </div>
       </div>
-    </div>
+    </Modal>
   );
 }

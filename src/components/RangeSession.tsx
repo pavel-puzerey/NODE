@@ -11,6 +11,8 @@ import { RangeSession, RangeGroup, Rifle, Load, EnvironmentalConditions } from '
 import { generateId } from '../utils/id';
 import { TargetAnalyzer } from './TargetAnalyzer';
 import { format } from 'date-fns';
+import { useToast } from './ui/toast';
+import { EmptyState } from './ui/EmptyState';
 
 // ─── Session types ────────────────────────────────────────────────────────────
 type SessionType = 'groups' | 'stage' | 'zero' | 'dope';
@@ -312,6 +314,7 @@ function DopeVerLogger({ entries, onChange }: { entries: DopeVerEntry[]; onChang
 
 // ─── Main component ───────────────────────────────────────────────────────────
 export function RangeSessionLogger({ sessions, setSessions, rifles, loads, ammo = [], setAmmo }: RangeSessionLoggerProps) {
+  const toast = useToast();
   const [isAdding, setIsAdding] = useState(false);
   const [sessionType, setSessionType] = useState<SessionType>('groups');
   const [selectedRifleId, setSelectedRifleId] = useState('');
@@ -570,8 +573,8 @@ export function RangeSessionLogger({ sessions, setSessions, rifles, loads, ammo 
 
   // ── Save ─────────────────────────────────────────────────────────────────────
   const saveSession = () => {
-    if (!selectedRifleId) { alert('Please select a rifle before saving.'); return; }
-    if (ammoType === 'handload' && !selectedLoadId) { alert('Please select a load recipe for handload sessions.'); return; }
+    if (!selectedRifleId) { toast('Select a rifle before saving.', 'error'); return; }
+    if (ammoType === 'handload' && !selectedLoadId) { toast('Select a load recipe for handload sessions.', 'error'); return; }
 
     const groupsWithVelocities = groups.map(g => {
       const raw = velocityInputs[g.id] || '';
@@ -615,6 +618,7 @@ export function RangeSessionLogger({ sessions, setSessions, rifles, loads, ammo 
       setAmmo(prev => prev.map((a: any) => a.id === ammoUsageId ? { ...a, quantity: Math.max(0, a.quantity - totalRounds) } : a));
     }
 
+    toast(editingSessionId ? 'Session updated' : 'Session saved');
     cancelForm();
   };
 
@@ -655,7 +659,7 @@ export function RangeSessionLogger({ sessions, setSessions, rifles, loads, ammo 
       {activeView === 'history' && (
         <div className="space-y-2">
           {sessions.length === 0 ? (
-            <div className="text-center py-12 text-slate-500 border-2 border-dashed border-slate-700 rounded-lg"><p className="text-sm">No sessions recorded yet.</p></div>
+            <EmptyState icon={Target} title="No sessions recorded yet" text="Log a session in the Logger tab and it will appear here." action={<button onClick={() => setActiveView('logger')} className="text-xs font-semibold text-slate-300 hover:text-white border border-slate-600 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors">Open Logger</button>} />
           ) : (() => {
             // Group by year → date → sessions
             const byYear: Record<string, Record<string, RangeSession[]>> = {};
@@ -755,7 +759,7 @@ export function RangeSessionLogger({ sessions, setSessions, rifles, loads, ammo 
                                 <div key={group.id} className="bg-slate-900 rounded p-3">
                                   <div className="flex justify-between mb-2">
                                     <span className="text-xs font-semibold text-slate-300">Group #{group.groupId}</span>
-                                    <span className="text-xs text-slate-500">{group.rounds} rounds</span>
+                                    <span className="text-xs text-slate-500">{group.rounds.toLocaleString()} rounds</span>
                                   </div>
                                   {(historyPhotoUrls[group.id] || targetImages[group.id]) && (
                                     <div className="mb-2">
@@ -781,7 +785,7 @@ export function RangeSessionLogger({ sessions, setSessions, rifles, loads, ammo 
                                     {s.position && <span>{s.position}</span>}
                                     {s.distance && <span>{s.distance} yds</span>}
                                     {s.time && <span>{s.time}s</span>}
-                                    {s.rounds > 0 && <span>{s.rounds} rds</span>}
+                                    {s.rounds > 0 && <span>{s.rounds.toLocaleString()} rds</span>}
                                   </div>
                                   {s.notes && <p className="text-slate-500 italic">{s.notes}</p>}
                                 </div>

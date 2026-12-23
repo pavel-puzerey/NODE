@@ -6,6 +6,7 @@ import { Label } from '../components/ui/label';
 import { Plus, Edit, Trash2, Save, X, Camera, ChevronDown, ChevronUp, Circle } from 'lucide-react';
 import { Rifle, Barrel } from '../types';
 import { generateId } from '../utils/id';
+import { useToast } from './ui/toast';
 
 // ── Shared warm class strings ─────────────────────────────────────────────────
 const INPUT_CLS  = 'bg-[#201e1b] border-[#2a2520] text-[#C9A84C] placeholder:text-[#4a4238]';
@@ -400,6 +401,7 @@ interface RifleManagerProps {
 }
 
 export function RifleManager({ rifles, setRifles, sessions = [], ammo = [] }: RifleManagerProps) {
+  const toast = useToast();
   const [isAdding,        setIsAdding]        = useState(false);
   const [photoUploading,  setPhotoUploading]  = useState(false);
   const [hoveredRifleId,  setHoveredRifleId]  = useState<string | null>(null);
@@ -455,7 +457,7 @@ export function RifleManager({ rifles, setRifles, sessions = [], ammo = [] }: Ri
   };
 
   const handleAdd = () => {
-    if (!newRifle.caliber || !newRifle.action) { alert('Caliber and Action are required'); return; }
+    if (!newRifle.caliber || !newRifle.action) { toast('Caliber and action are required.', 'error'); return; }
     const rifleId = generateId();
     // Build first barrel from form if provided
     const barrels: Barrel[] = [];
@@ -481,6 +483,7 @@ export function RifleManager({ rifles, setRifles, sessions = [], ammo = [] }: Ri
       barrels, rifleType: rifleTypeFilter, createdAt: new Date().toISOString(),
     } as any;
     setRifles([...rifles, rifle]);
+    toast('Rifle added');
     if (newRifleImage) uploadPhoto(rifle.id, newRifleImage).then(url => { if (url) setRifleImages(p => ({ ...p, [rifle.id]: url })); });
     setNewRifle({ action: '', caliber: '', barrelBrand: '', barrelLength: 0, chassis: '', trigger: '', barrels: [] });
     setNewBarrelForm(EMPTY_BARREL);

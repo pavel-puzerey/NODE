@@ -5,6 +5,9 @@ import { Label } from '../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Plus, Trash2, Edit, Save, Package2, AlertTriangle, ChevronDown, ChevronUp, ArrowDownCircle, ArrowUpCircle, Archive, ArchiveRestore } from 'lucide-react';
 import { Load, RangeSession, Rifle } from '../types';
+import { useAmmoSettings } from '../hooks/useAmmoSettings';
+import { PageHeader } from './ui/PageHeader';
+import { EmptyState } from './ui/EmptyState';
 
 export type AmmoType = 'factory' | 'handload';
 
@@ -241,22 +244,14 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
   const [caliberFilter, setCaliberFilter] = useState<string>('all');
   const [showArchived, setShowArchived] = useState(false);
 
-  // Global inventory offset state — persisted to localStorage so they survive refresh
-  const [globalOffset, setGlobalOffset] = useState<number>(() => {
-    try { const v = localStorage.getItem('ammo_global_offset'); return v ? parseInt(v) || 0 : 0; } catch { return 0; }
-  });
-  const [globalUsedOffset, setGlobalUsedOffset] = useState<number>(() => {
-    try { const v = localStorage.getItem('ammo_global_used_offset'); return v ? parseInt(v) || 0 : 0; } catch { return 0; }
-  });
-  const [globalOffsetInput, setGlobalOffsetInput] = useState(() => globalOffset > 0 ? String(globalOffset) : '');
-  const [globalUsedOffsetInput, setGlobalUsedOffsetInput] = useState(() => globalUsedOffset > 0 ? String(globalUsedOffset) : '');
-
-  useEffect(() => {
-    try { localStorage.setItem('ammo_global_offset', String(globalOffset)); } catch {}
-  }, [globalOffset]);
-  useEffect(() => {
-    try { localStorage.setItem('ammo_global_used_offset', String(globalUsedOffset)); } catch {}
-  }, [globalUsedOffset]);
+  // Pre-log figures are saved to Supabase (per user), not this browser.
+  const { onHandOffset: globalOffset, usedOffset: globalUsedOffset, loaded: offsetsLoaded, error: offsetError, saveOnHand, saveUsed } = useAmmoSettings();
+  const [globalOffsetInput, setGlobalOffsetInput] = useState('');
+  const [globalUsedOffsetInput, setGlobalUsedOffsetInput] = useState('');
+  useEffect(() => { setGlobalOffsetInput(globalOffset > 0 ? String(globalOffset) : ''); }, [globalOffset]);
+  useEffect(() => { setGlobalUsedOffsetInput(globalUsedOffset > 0 ? String(globalUsedOffset) : ''); }, [globalUsedOffset]);
+  const commitOnHand = () => { const n = parseInt(globalOffsetInput); const v = isNaN(n) ? 0 : n; if (v !== globalOffset) saveOnHand(v); };
+  const commitUsed = () => { const n = parseInt(globalUsedOffsetInput); const v = isNaN(n) ? 0 : n; if (v !== globalUsedOffset) saveUsed(v); };
 
   // Factory form state
   const [fBrand, setFBrand] = useState('');
@@ -438,9 +433,8 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <h2 className="text-2xl font-bold text-white">Ammo Inventory</h2>
-      </div>
+      <PageHeader title="Ammo Inventory" subtitle="Stock on hand, rounds used and every transaction." />
+      {offsetError && <p className="text-xs text-red-400 border border-red-900/50 bg-red-950/30 rounded px-3 py-2">Pre-log figures could not be saved: {offsetError}. Run ammo_settings.sql in Supabase.</p>}
 
       {/* ── Global totals banner ─────────────────────────────────────────────── */}
       <div className="grid grid-cols-2 gap-3">
@@ -459,10 +453,10 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
               type="number"
               value={globalOffsetInput}
               onChange={e => setGlobalOffsetInput(e.target.value)}
-              onBlur={() => { const n = parseInt(globalOffsetInput); setGlobalOffset(isNaN(n) ? 0 : n); }}
-              onKeyDown={e => { if (e.key === 'Enter') { const n = parseInt(globalOffsetInput); setGlobalOffset(isNaN(n) ? 0 : n); (e.target as HTMLInputElement).blur(); }}}
+              onBlur={commitOnHand}
+              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
               placeholder="0"
-              className="w-20 text-xs font-mono text-white bg-slate-950 border border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-amber-600"
+              disabled={!offsetsLoaded} className="w-20 text-xs font-mono text-white bg-slate-950 border border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-amber-600"
             />
             <span className="text-xs text-slate-100">rds</span>
           </div>
@@ -479,10 +473,10 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
               type="number"
               value={globalUsedOffsetInput}
               onChange={e => setGlobalUsedOffsetInput(e.target.value)}
-              onBlur={() => { const n = parseInt(globalUsedOffsetInput); setGlobalUsedOffset(isNaN(n) ? 0 : n); }}
-              onKeyDown={e => { if (e.key === 'Enter') { const n = parseInt(globalUsedOffsetInput); setGlobalUsedOffset(isNaN(n) ? 0 : n); (e.target as HTMLInputElement).blur(); }}}
+              onBlur={commitUsed}
+              onKeyDown={e => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
               placeholder="0"
-              className="w-20 text-xs font-mono text-white bg-slate-950 border border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-amber-600"
+              disabled={!offsetsLoaded} className="w-20 text-xs font-mono text-white bg-slate-950 border border-slate-700 rounded px-2 py-1 focus:outline-none focus:border-amber-600"
             />
             <span className="text-xs text-slate-100">rds</span>
           </div>
@@ -621,18 +615,15 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
 
       {/* ── Empty state ──────────────────────────────────────────────────────── */}
       {activeItems.length === 0 && !isAdding && (
-        <div
-          onClick={() => activeTab === 'factory' || loads.length > 0 ? setIsAdding(true) : undefined}
-          className={`text-center py-16 text-slate-500 border-2 border-dashed border-slate-700 rounded-lg transition-colors ${activeTab === 'factory' || loads.length > 0 ? 'cursor-pointer hover:border-amber-600 hover:bg-slate-900/50' : 'cursor-default'}`}
-        >
-          <Plus className="w-12 h-12 mx-auto mb-3 opacity-50" />
-          <p className="text-lg font-medium text-slate-400">Add your first {activeTab === 'factory' ? 'factory ammo' : 'handload batch'}</p>
-          {activeTab === 'handload' && loads.length === 0 ? (
-            <p className="text-sm mt-1">Go to <span className="text-amber-400 font-medium">Load Development → Load Recipes</span> to create a load recipe first.</p>
-          ) : (
-            <p className="text-sm">Click to start tracking inventory.</p>
-          )}
-        </div>
+        <EmptyState
+          icon={Package2}
+          title={`Add your first ${activeTab === 'factory' ? 'factory ammo' : 'handload batch'}`}
+          text={activeTab === 'handload' && loads.length === 0 ? 'Create a load recipe in Load Development first, then add a batch here.' : 'Track stock on hand and every round in or out.'}
+          action={(activeTab === 'factory' || loads.length > 0) ? (
+            <button onClick={() => setIsAdding(true)} className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white border border-slate-600 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors">
+              <Plus className="w-3.5 h-3.5" />Add {activeTab === 'factory' ? 'Factory Ammo' : 'Handload Batch'}
+            </button>) : undefined}
+        />
       )}
 
       {/* ── Item cards ───────────────────────────────────────────────────────── */}
@@ -681,7 +672,7 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
                       <>
                         <div className="text-sm font-medium text-white flex items-center gap-2">
                           {(item as FactoryAmmo).brand}{(item as FactoryAmmo).name ? ` — ${(item as FactoryAmmo).name}` : ''}
-                          {isLow && !item.lot && <AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" title="Low stock" />}
+                          {isLow && !item.lot && <span title="Low stock"><AlertTriangle className="w-3.5 h-3.5 text-amber-400 flex-shrink-0" /></span>}
                         </div>
                         <div className="flex flex-wrap gap-x-3 text-xs mt-0.5 text-slate-500">
                           {(item as FactoryAmmo).bulletWeight && <span>{(item as FactoryAmmo).bulletWeight}gr</span>}
@@ -710,12 +701,12 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
                 <div className="flex items-center gap-3 flex-shrink-0 ml-3">
                   {/* Mini stat row */}
                   <div className="hidden sm:flex items-center gap-3 text-xs font-mono">
-                    <span className="text-slate-200">In: <span className="text-emerald-400">{received}</span></span>
-                    <span className="text-slate-200">Out: <span className="text-red-400">{used}</span></span>
+                    <span className="text-slate-200">In: <span className="text-emerald-400">{received.toLocaleString()}</span></span>
+                    <span className="text-slate-200">Out: <span className="text-red-400">{used.toLocaleString()}</span></span>
                   </div>
                   {/* On hand badge */}
                   <div className={`text-center px-3 py-1 rounded border font-mono ${isLow ? 'border-amber-700/50 bg-amber-950/20 text-amber-400' : 'border-slate-700 bg-slate-950 text-white'}`}>
-                    <div className="text-lg font-bold leading-none">{onHand}</div>
+                    <div className="text-lg font-bold leading-none">{onHand.toLocaleString()}</div>
                     <div className="text-[9px] text-slate-500 uppercase tracking-wider">on hand</div>
                   </div>
                   {/* Expand toggle */}
@@ -739,11 +730,11 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
                   <div className="grid grid-cols-3 gap-2 text-center">
                     <div className="p-2 bg-slate-950 rounded border border-slate-800">
                       <p className="text-xs text-slate-500">Starting Qty</p>
-                      <p className="text-lg font-mono font-bold text-white">{item.startingQuantity ?? 0}</p>
+                      <p className="text-lg font-mono font-bold text-white">{(item.startingQuantity ?? 0).toLocaleString()}</p>
                     </div>
                     <div className="p-2 bg-slate-950 rounded border border-slate-800 flex flex-col items-center gap-1">
                       <p className="text-xs text-slate-500">Total In</p>
-                      <p className="text-lg font-mono font-bold text-emerald-400">+{received}</p>
+                      <p className="text-lg font-mono font-bold text-emerald-400">+{received.toLocaleString()}</p>
                       {received > 0 && (
                         <button
                           onClick={() => { if (confirm('Clear all Qty In transactions for this lot?')) setAmmo((prev: AmmoItem[]) => prev.map(a => a.id === item.id ? { ...a, transactions: (a.transactions ?? []).filter(t => t.type !== 'in') } : a)); }}
@@ -754,7 +745,7 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
                     </div>
                     <div className="p-2 bg-slate-950 rounded border border-slate-800 flex flex-col items-center gap-1">
                       <p className="text-xs text-slate-500">Total Out</p>
-                      <p className="text-lg font-mono font-bold text-red-400">−{used}</p>
+                      <p className="text-lg font-mono font-bold text-red-400">−{used.toLocaleString()}</p>
                       {used > 0 && (
                         <button
                           onClick={() => { if (confirm('Clear all Qty Out transactions for this lot?')) setAmmo((prev: AmmoItem[]) => prev.map(a => a.id === item.id ? { ...a, transactions: (a.transactions ?? []).filter(t => t.type !== 'out') } : a)); }}
@@ -810,7 +801,7 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
                             <span className={`font-bold font-mono w-6 text-center ${tx.type === 'in' ? 'text-emerald-400' : 'text-red-400'}`}>
                               {tx.type === 'in' ? '+' : '−'}
                             </span>
-                            <span className="font-mono text-white">{tx.quantity}</span>
+                            <span className="font-mono text-white">{tx.quantity.toLocaleString()}</span>
                             <span className="text-slate-500">{fmtDate(tx.date)}</span>
                             {tx.barrelId && <span className="text-slate-400">· {getRifleName(tx.barrelId) ?? tx.barrelId}</span>}
                             {tx.notes && <span className="text-slate-600 italic">{tx.notes}</span>}
@@ -845,7 +836,7 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
                                 {rifle && <span className="text-slate-500">· {rifle.name || rifle.caliber}</span>}
                                 {s.location && <span className="text-slate-600 italic">{s.location}</span>}
                               </div>
-                              <span className="font-mono text-red-400">−{shotsFired} rds</span>
+                              <span className="font-mono text-red-400">−{Number(shotsFired).toLocaleString()} rds</span>
                             </div>
                           );
                         })}

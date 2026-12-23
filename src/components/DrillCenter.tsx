@@ -13,6 +13,11 @@ import {
 import { useCustomDrills, useDrillFavorites } from '../hooks/useDrills';
 import { generateId } from '../utils/id';
 import { DrillTimer } from './DrillTimer';
+import { Modal } from './ui/Modal';
+import { FormSection } from './ui/FormSection';
+import { PageHeader, HeaderButton } from './ui/PageHeader';
+import { EmptyState, LoadingList } from './ui/EmptyState';
+import { useToast } from './ui/toast';
 
 // ─── helpers ──────────────────────────────────────────────────────────────────
 const DIFFICULTY_STYLE: Record<DrillDifficulty, string> = {
@@ -71,6 +76,7 @@ function Chip({ icon: Icon, children }: { icon: React.ElementType; children: Rea
 
 // ─── Component ────────────────────────────────────────────────────────────────
 export function DrillCenter() {
+  const toast = useToast();
   const { drills: customDrills, loading, saveDrill, deleteDrill } = useCustomDrills();
   const { favorites, toggleFavorite } = useDrillFavorites();
 
@@ -189,13 +195,14 @@ export function DrillCenter() {
     if (!res.ok) { setActionError(`Could not save drill: ${res.error}`); return; }
     setModalOpen(false);
     setExpandedId(drill.id);
+    toast(editingId ? 'Drill updated' : 'Drill added');
   };
 
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this drill?')) return;
     const res = await deleteDrill(id);
     if (!res.ok) setActionError(`Could not delete drill: ${res.error}`);
-    else if (expandedId === id) setExpandedId(null);
+    else { if (expandedId === id) setExpandedId(null); toast('Drill deleted'); }
   };
 
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => setForm(f => ({ ...f, [k]: v }));
@@ -203,27 +210,14 @@ export function DrillCenter() {
   // ─────────────────────────────────────────────────────────────────────────────
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-3">
-        <div>
-          <h2 className="text-2xl font-bold text-white">Drill Center</h2>
-          <p className="text-xs text-slate-500 mt-0.5">Long-range precision rifle drills: browse, favorite, and add your own.</p>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-        <button
-          onClick={() => setTimer({ open: true })}
-          className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white border border-slate-600 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors"
-        >
-          <Timer className="w-3.5 h-3.5" />Timer
-        </button>
-        <button
-          onClick={openAdd}
-          className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white border border-slate-600 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors flex-shrink-0"
-        >
-          <Plus className="w-3.5 h-3.5" />Add Drill
-        </button>
-        </div>
-      </div>
+      <PageHeader
+        title="Drill Center"
+        subtitle="Long-range precision rifle drills: browse, favorite, and add your own."
+        actions={<>
+          <HeaderButton icon={Timer} onClick={() => setTimer({ open: true })}>Timer</HeaderButton>
+          <HeaderButton icon={Plus} onClick={openAdd}>Add Drill</HeaderButton>
+        </>}
+      />
 
       {/* Safety rules */}
       <div className="rounded-lg border border-amber-700/60 bg-amber-900/10 px-4 py-3">
@@ -303,15 +297,16 @@ export function DrillCenter() {
         </div>
       </div>
 
-      {loading && <p className="text-xs text-slate-500">Loading your drills…</p>}
+      {loading && <LoadingList rows={2} />}
 
       {/* List grouped by category */}
       {grouped.length === 0 ? (
-        <div className="text-center py-12 border-2 border-dashed border-slate-800 rounded-lg">
-          <p className="text-sm text-slate-500">
-            {favoritesOnly && favorites.size === 0 ? 'No favorites yet. Tap the star on a drill to save it here.' : 'No drills match your filters.'}
-          </p>
-        </div>
+        <EmptyState
+          icon={Search}
+          title={favoritesOnly && favorites.size === 0 ? 'No favorites yet' : 'No drills match your filters'}
+          text={favoritesOnly && favorites.size === 0 ? 'Tap the star on a drill to save it here.' : 'Try a different search or clear the filters.'}
+          action={anyFilter ? <button onClick={clearFilters} className="text-xs text-amber-400 hover:text-amber-300">Clear filters</button> : undefined}
+        />
       ) : grouped.map(({ category, drills }) => (
         <div key={category} className="space-y-2">
           <div className="flex items-center gap-2 pt-1">
@@ -394,21 +389,19 @@ export function DrillCenter() {
                       </Section>
                     )}
 
-                    <div className="flex items-center gap-3 pt-3 border-t border-slate-800">
+                    <div className="flex items-center gap-4 pt-3 border-t border-slate-800">
                       <button onClick={() => setTimer({ open: true, name: d.name, par: parseSeconds(d.timeLimit) })} className="flex items-center gap-1.5 text-xs text-amber-400 hover:text-amber-300 transition-colors">
                         <Timer className="w-3.5 h-3.5" />Run with timer
                       </button>
-                    </div>
-                    {d.custom && (
-                      <div className="flex items-center gap-3 pt-3 border-t border-slate-800">
+                      {d.custom && (<>
                         <button onClick={() => openEdit(d)} className="flex items-center gap-1.5 text-xs text-slate-400 hover:text-amber-400 transition-colors">
                           <Pencil className="w-3.5 h-3.5" />Edit
                         </button>
                         <button onClick={() => handleDelete(d.id)} className="flex items-center gap-1.5 text-xs text-red-500 hover:text-red-400 transition-colors">
                           <Trash2 className="w-3.5 h-3.5" />Delete
                         </button>
-                      </div>
-                    )}
+                      </>)}
+                    </div>
                   </div>
                 )}
               </div>
@@ -425,19 +418,26 @@ export function DrillCenter() {
 
       {/* ── Add / edit modal ── */}
       {modalOpen && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4"
-          style={{ backgroundColor: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
-          onClick={e => e.target === e.currentTarget && setModalOpen(false)}
+        <Modal
+          title={editingId ? 'Edit Drill' : 'Add Drill'}
+          onClose={() => setModalOpen(false)}
+          footer={<>
+              <button
+                onClick={() => setModalOpen(false)}
+                className="h-9 px-4 text-xs rounded-md border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
+              >Cancel</button>
+              <button
+                onClick={handleSave}
+                disabled={!form.name.trim() || saving}
+                className="h-9 px-4 text-xs rounded-md bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1.5 disabled:opacity-40 transition-colors"
+              >
+                <Save className="w-3.5 h-3.5" />{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Add Drill'}
+              </button>
+          </>}
         >
-          <div className="w-full max-w-lg rounded-xl border border-slate-700 overflow-hidden" style={{ backgroundColor: '#111' }}>
-            <div className="flex items-center justify-between px-5 py-4 border-b border-slate-800">
-              <h3 className="text-white font-semibold">{editingId ? 'Edit Drill' : 'Add Drill'}</h3>
-              <button onClick={() => setModalOpen(false)} className="text-slate-500 hover:text-white transition-colors"><X className="w-4 h-4" /></button>
-            </div>
-
-            <div className="px-5 py-4 space-y-3 max-h-[70vh] overflow-y-auto">
+          <div className="space-y-3">
               {actionError && <p className="text-xs text-red-400">{actionError}</p>}
+          <FormSection title="Basics">
               <div className="space-y-1">
                 <Label className="text-slate-400 text-xs">Name *</Label>
                 <Input value={form.name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => set('name', e.target.value)} className={inputCls} placeholder="e.g. 600 yd cold-bore check" />
@@ -466,6 +466,8 @@ export function DrillCenter() {
                 <Label className="text-slate-400 text-xs">Summary</Label>
                 <Input value={form.summary} onChange={(e: React.ChangeEvent<HTMLInputElement>) => set('summary', e.target.value)} className={inputCls} placeholder="One line on what the drill trains" />
               </div>
+          </FormSection>
+          <FormSection title="Logistics">
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label className="text-slate-400 text-xs">Distance</Label>
@@ -488,6 +490,8 @@ export function DrillCenter() {
                 <Label className="text-slate-400 text-xs">Equipment <span className="text-slate-600">(comma separated)</span></Label>
                 <Input value={form.equipment} onChange={(e: React.ChangeEvent<HTMLInputElement>) => set('equipment', e.target.value)} className={inputCls} placeholder="Steel target, timer, wind flags" />
               </div>
+          </FormSection>
+          <FormSection title="Instructions">
               <div className="space-y-1">
                 <Label className="text-slate-400 text-xs">Setup</Label>
                 <textarea value={form.setup} onChange={e => set('setup', e.target.value)} rows={2} className={textareaCls} />
@@ -508,23 +512,9 @@ export function DrillCenter() {
                 <Label className="text-slate-400 text-xs">Tips <span className="text-slate-600">(one per line)</span></Label>
                 <textarea value={form.tips} onChange={e => set('tips', e.target.value)} rows={3} className={textareaCls} />
               </div>
-            </div>
-
-            <div className="px-5 py-4 border-t border-slate-800 flex items-center justify-end gap-2">
-              <button
-                onClick={() => setModalOpen(false)}
-                className="h-9 px-4 text-xs rounded-md border border-slate-700 text-slate-400 hover:text-white hover:bg-slate-800 transition-colors"
-              >Cancel</button>
-              <button
-                onClick={handleSave}
-                disabled={!form.name.trim() || saving}
-                className="h-9 px-4 text-xs rounded-md bg-amber-600 hover:bg-amber-500 text-white flex items-center gap-1.5 disabled:opacity-40 transition-colors"
-              >
-                <Save className="w-3.5 h-3.5" />{saving ? 'Saving…' : editingId ? 'Save Changes' : 'Add Drill'}
-              </button>
-            </div>
+          </FormSection>
           </div>
-        </div>
+        </Modal>
       )}
     </div>
   );

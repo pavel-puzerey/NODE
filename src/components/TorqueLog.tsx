@@ -28,6 +28,10 @@ interface TorqueLogProps {
   rifles: Rifle[];
 }
 
+// Fixed column widths shared by the header row and every data row so they always line up.
+// (Rows were using `auto` columns, which size to each row's own content and drift apart.)
+const TORQUE_COLS = 'minmax(0,1.2fr) minmax(0,1fr) 96px minmax(0,1.2fr) 56px';
+
 export function TorqueLog({ rifles }: TorqueLogProps) {
   const [allSpecs, setAllSpecs] = useTorqueSpecs();
 
@@ -348,7 +352,7 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
 
           {/* Column headers */}
           {specs.length > 0 && (
-            <div className="grid gap-2 px-3 pb-1 border-b border-slate-800" style={{ gridTemplateColumns: printMode ? '24px 1fr 1fr auto 1fr auto' : '1fr 1fr auto 1fr auto' }}>
+            <div className="grid gap-2 px-3 pb-1 border-b border-slate-800" style={{ gridTemplateColumns: printMode ? `24px ${TORQUE_COLS}` : TORQUE_COLS }}>
               {printMode && <div />}
               <div className="text-xs text-slate-600 uppercase tracking-widest">Component</div>
               <div className="text-xs text-slate-600 uppercase tracking-widest">Location</div>
@@ -364,10 +368,14 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
                 key={spec.id}
                 className={`grid gap-2 items-center px-3 py-2 rounded-md transition-colors ${
                   printMode && selectedForPrint.has(spec.id)
-                    ? 'bg-amber-900/10 border border-amber-900/30'
+                    ? 'bg-amber-900/10'
                     : 'hover:bg-slate-900'
                 }`}
-                style={{ gridTemplateColumns: printMode ? '24px 1fr 1fr auto 1fr auto' : '1fr 1fr auto 1fr auto' }}
+                style={{
+                  gridTemplateColumns: printMode ? `24px ${TORQUE_COLS}` : TORQUE_COLS,
+                  // selection outline drawn inside the box so it never changes the row's size
+                  boxShadow: printMode && selectedForPrint.has(spec.id) ? 'inset 0 0 0 1px rgba(120,53,15,0.45)' : undefined,
+                }}
               >
                 {printMode && (
                   <input
@@ -378,10 +386,10 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
                   />
                 )}
                 <div>
-                  <span className="text-sm text-white">{spec.component}</span>
+                  <span className="text-sm text-white truncate block" title={spec.component}>{spec.component}</span>
                 </div>
                 <div>
-                  <span className="text-xs text-slate-400">{spec.location || '—'}</span>
+                  <span className="text-xs text-slate-400 truncate block" title={spec.location}>{spec.location || '—'}</span>
                 </div>
                 <div>
                   <span className="text-sm font-mono font-bold" style={{ color: '#f59e0b' }}>
@@ -389,7 +397,7 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
                   </span>
                 </div>
                 <div>
-                  <span className="text-xs text-slate-500 truncate block">{spec.notes || '—'}</span>
+                  <span className="text-xs text-slate-500 truncate block" title={spec.notes}>{spec.notes || '—'}</span>
                 </div>
                 <div className="flex justify-end gap-1">
                   <button onClick={() => startEdit(spec)} className="p-1 text-slate-600 hover:text-amber-400 transition-colors">
