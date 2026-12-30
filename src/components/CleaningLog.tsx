@@ -6,6 +6,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Trash2, ChevronDown, ChevronUp, Plus, Wrench } from 'lucide-react';
 import { Rifle } from '../types';
 import { useCleaningLog, CleaningEntry } from '../hooks/useSupabaseData';
+import { RowHeader, Cell } from './ui/RowGrid';
+
+const CLEAN_COLS = '16px 130px 84px minmax(0,1fr) 56px';
+const CLEAN_COLS_SM = '16px 112px minmax(0,1fr) 56px';
 
 interface CleaningLogProps {
   rifles: Rifle[];
@@ -200,24 +204,25 @@ export function CleaningLog({ rifles }: CleaningLogProps) {
                 </button>
 
                 {!collapsedYears.has(yr) && (
+                  <div>
+                    <div className="pt-2 bg-slate-950"><RowHeader cols={CLEAN_COLS} labels={['', 'Date', { text: 'Rounds', right: true }, 'Notes', '']} pad={16} /></div>
                   <div className="divide-y divide-slate-800">
                     {byYear[yr].map(entry => (
                       <div key={entry.id}>
                         <button
-                          className="w-full flex items-center justify-between px-4 py-3 hover:bg-slate-900 transition-colors text-left"
+                          className="node-row-grid w-full px-4 py-3 hover:bg-slate-900 transition-colors text-left"
+                          style={{ ['--cols' as any]: CLEAN_COLS, ['--cols-sm' as any]: CLEAN_COLS_SM }}
                           onClick={() => setExpandedEntryId(expandedEntryId === entry.id ? null : entry.id)}
                         >
-                          <div className="flex items-center gap-3">
-                            <Wrench className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
-                            <span className="text-sm font-medium text-white">{formatDate(entry.date)}</span>
-                            {entry.roundsSinceLast && (
-                              <span className="text-xs text-slate-500 font-mono">{entry.roundsSinceLast} rds</span>
-                            )}
-                          </div>
-                          <div className="flex items-center gap-2">
+                          <Wrench className="w-3.5 h-3.5 text-amber-500" />
+                          <span className="text-sm font-medium text-white truncate">{formatDate(entry.date)}</span>
+                          <Cell mono className="node-right">{entry.roundsSinceLast ? `${entry.roundsSinceLast} rds` : ''}</Cell>
+                          <Cell className="node-hide-sm">{entry.notes}</Cell>
+                          <div className="flex items-center justify-end gap-2">
                             <button
                               onClick={e => { e.stopPropagation(); handleDelete(entry.id); }}
                               className="p-1 text-slate-700 hover:text-red-400 transition-colors"
+                              aria-label="Delete entry"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>
@@ -248,6 +253,7 @@ export function CleaningLog({ rifles }: CleaningLogProps) {
                         )}
                       </div>
                     ))}
+                  </div>
                   </div>
                 )}
               </div>

@@ -7,6 +7,10 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#0a0a0a" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // Apply the saved theme before first paint (avoids a dark flash). Supabase remains the source of truth.
+      try { if (localStorage.getItem('node-theme') === 'light') { document.documentElement.classList.add('light'); document.documentElement.style.colorScheme = 'light'; document.documentElement.style.backgroundColor = '#f4f0e6'; } } catch (e) {}
+    </script>
     <title>NODE - Notes on Data &amp; Equipment</title>
   </head>
   <body>

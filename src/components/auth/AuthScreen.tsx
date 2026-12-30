@@ -68,7 +68,15 @@ export function AuthScreen() {
           <img
             src="/node-banner.jpg"
             alt="NODE"
-            className="w-full max-h-40 object-contain rounded-xl opacity-90"
+            className="node-banner-dark w-full max-h-40 object-contain rounded-xl opacity-90"
+            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+          />
+          <img
+            src="/node-banner-light.png"
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="node-banner-light w-full max-h-40 object-contain"
             onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
           />
           <p style={{ fontFamily: 'Oswald, sans-serif' }} className="text-2xl tracking-widest uppercase font-semibold text-center">

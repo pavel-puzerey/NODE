@@ -7,6 +7,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Plus, Trash2, Save, X, Edit, Package } from 'lucide-react';
 import { GearItem } from '../types';
 import { generateId } from '../utils/id';
+import { RowHeader } from './ui/RowGrid';
+
+const GEAR_COLS = '210px minmax(0,1.5fr) minmax(0,1.7fr) 72px';
 
 interface ReloadingGearProps {
   gear: GearItem[];
@@ -210,6 +213,10 @@ export function ReloadingGear({ gear, setGear }: ReloadingGearProps) {
     setEditingId(null);
   };
 
+  // Alphabetical by type, then brand and model (display order only)
+  const sortedGear = [...gear].sort((a, b) =>
+    `${a.gearType} ${a.brand} ${a.model}`.localeCompare(`${b.gearType} ${b.brand} ${b.model}`, undefined, { sensitivity: 'base', numeric: true }));
+
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -233,7 +240,8 @@ export function ReloadingGear({ gear, setGear }: ReloadingGearProps) {
       )}
 
       <div className="space-y-2">
-        {gear.map((item) => (
+        {gear.length > 0 && <RowHeader cols={GEAR_COLS} labels={['Type', 'Item', 'Details', '']} />}
+        {sortedGear.map((item) => (
           <div key={item.id}>
             {editingId === item.id ? (
               /* Inline edit form replaces the item row */
@@ -246,21 +254,21 @@ export function ReloadingGear({ gear, setGear }: ReloadingGearProps) {
                 lockType={true}
               />
             ) : (
-              <div className="w-full flex items-center justify-between p-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-md transition-colors">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="inline-block text-amber-400 text-xs font-bold uppercase tracking-widest border border-amber-900/50 px-2 py-0.5 rounded min-w-[130px] text-center flex-shrink-0">{item.gearType}</span>
-                  <div className="min-w-0">
-                    <div className="font-medium text-white text-sm">{item.brand} {item.model}</div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-0.5">
-                      {item.weight && <span className="text-xs"><span className="text-slate-600">Weight: </span><span className="text-slate-400">{item.weight} {item.gearType === 'Powder' ? 'lbs' : 'gr'}</span></span>}
-                      {item.diameter && <span className="text-xs"><span className="text-slate-600">Diameter: </span><span className="text-slate-400">{item.diameter}"</span></span>}
-                      {item.primerSize && <span className="text-xs"><span className="text-slate-600">Size: </span><span className="text-slate-400">{item.primerSize}</span></span>}
-                      {item.lot && LOT_TYPES.includes(item.gearType) && <span className="text-xs"><span className="text-slate-600">Lot #: </span><span className="text-slate-400">{item.lot}</span></span>}
-                      {item.notes && <span className="text-xs"><span className="text-slate-600">Notes: </span><span className="text-slate-400">{item.notes}</span></span>}
-                    </div>
-                  </div>
+              <div className="node-row-grid node-stack p-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-md transition-colors" style={{ ['--cols' as any]: GEAR_COLS }}>
+                <span className="node-first block text-amber-400 text-xs font-bold uppercase tracking-wider border border-amber-900/50 px-2 py-0.5 rounded text-center leading-tight break-words">{item.gearType}</span>
+                <div className="min-w-0 font-medium text-white text-sm truncate" title={`${item.brand} ${item.model}`}>{item.brand} {item.model}</div>
+                <div className="min-w-0 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
+                  {(() => {
+                    const parts: React.ReactNode[] = [];
+                    if (item.weight) parts.push(<span key="w"><span className="text-slate-600">Weight: </span><span className="text-slate-400">{item.weight} {item.gearType === 'Powder' ? 'lbs' : 'gr'}</span></span>);
+                    if (item.diameter) parts.push(<span key="d"><span className="text-slate-600">Diameter: </span><span className="text-slate-400">{item.diameter}"</span></span>);
+                    if (item.primerSize) parts.push(<span key="s"><span className="text-slate-600">Size: </span><span className="text-slate-400">{item.primerSize}</span></span>);
+                    if (item.lot && LOT_TYPES.includes(item.gearType)) parts.push(<span key="l"><span className="text-slate-600">Lot #: </span><span className="text-slate-400">{item.lot}</span></span>);
+                    if (item.notes) parts.push(<span key="n"><span className="text-slate-600">Notes: </span><span className="text-slate-400">{item.notes}</span></span>);
+                    return parts.length ? parts : <span className="text-slate-700">—</span>;
+                  })()}
                 </div>
-                <div className="flex items-center gap-1 flex-shrink-0">
+                <div className="node-last flex items-center justify-end gap-1">
                   <Button variant="ghost" size="icon" onClick={() => handleEdit(item)} className="text-slate-400 hover:text-white hover:bg-slate-700 h-8 w-8"><Edit className="h-4 w-4" /></Button>
                   <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)} className="text-slate-400 hover:text-red-400 hover:bg-slate-700 h-8 w-8"><Trash2 className="h-4 w-4" /></Button>
                 </div>

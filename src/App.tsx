@@ -1,7 +1,9 @@
 import './fonts.css';
 import './polish.css';
-import { useEffect } from 'react';
-import { ToastProvider } from './components/ui/toast';
+import './theme-light.css';
+import { useEffect, useMemo } from 'react';
+import { ToastProvider, useToast } from './components/ui/toast';
+import { supabase } from './lib/supabase';
 import { useAuth } from './contexts/AuthContext';
 import { AuthScreen } from './components/auth/AuthScreen';
 import { ProfileMenu } from './components/auth/ProfileMenu';
@@ -13,14 +15,18 @@ import { Accessories } from './components/Accessories';
 import { GlassManager } from './components/GlassManager';
 import { Settings } from './components/Settings';
 import { MatchCalendar } from './components/MatchCalendar';
+import { MatchStats } from './components/MatchStats';
 import { LoadAnalysis } from './components/LoadAnalysis';
 import { useLocalStorage } from './hooks/useLocalStorage';
-import { useRifles, useLoads, useGear, useAccessories, useGlass, useSessions, useMatches, useAmmo } from './hooks/useSupabaseData';
+import { useRifles, useLoads, useGear, useAccessories, useGlass, useSessions, useMatches, useAmmo, useCleaningLog, useTorqueSpecs, useChecklistItems, useDopeCards } from './hooks/useSupabaseData';
+import { useNotebook } from './hooks/useNotebook';
+import { useCustomDrills } from './hooks/useDrills';
+import { GlobalSearch, buildSearchSources, SearchData } from './components/GlobalSearch';
 import { UserSettings } from './types';
 import {
   Target, Package, Calendar, Settings as SettingsIcon, Shield, Search,
   BarChart3, Menu, X, Crosshair, Wrench, Gauge, MessageSquare, ListChecks,
-  Layers, FlaskConical, BookOpen, ChevronRight, Timer, StickyNote, Home,
+  Layers, FlaskConical, BookOpen, ChevronRight, Timer, StickyNote, Home, Sun, Moon, Trophy,
 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { useState } from 'react';
@@ -36,17 +42,46 @@ import { Welcome } from './components/Welcome';
 import { BrassLabeler } from './components/BrassLabeler';
 import { Checklists } from './components/Checklists';
 
-function applyTheme(_theme: string, _accent: string, _darkMode: boolean) {
-  document.body.style.backgroundColor = '#0a0a0a';
-  document.body.style.color = '#C9A84C';
+// Dark is the original theme; "light" is applied as a class on <html> (see theme-light.css).
+function applyTheme(_theme: string, _accent: string, darkMode: boolean) {
+  const root = document.documentElement;
+  root.classList.toggle('light', !darkMode);
+  root.style.colorScheme = darkMode ? 'dark' : 'light';
+  document.body.style.backgroundColor = darkMode ? '#0a0a0a' : '#f4f0e6';
+  document.body.style.color = darkMode ? '#C9A84C' : '#1c1a16';
+  try { localStorage.setItem('node-theme', darkMode ? 'dark' : 'light'); } catch { /* cache only; Supabase is the source of truth */ }
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', darkMode ? '#0a0a0a' : '#f4f0e6');
+}
+
+// Loads the module-local tables (cleaning, torque, notebook, ...) only while search is in use,
+// and re-fetches each time the search box is opened so results are never stale.
+function ExtraSearchData({ onLoad }: { onLoad: (d: Partial<SearchData>) => void }) {
+  const [cleaning,   , cleaningLoading]   = useCleaningLog();
+  const [torque,     , torqueLoading]     = useTorqueSpecs();
+  const [checklists, , checklistsLoading] = useChecklistItems();
+  const [dope,       , dopeLoading]       = useDopeCards();
+  const { items: notebook, loading: notebookLoading } = useNotebook();
+  const { drills: customDrills, loading: drillsLoading } = useCustomDrills();
+  const ready = !(cleaningLoading || torqueLoading || checklistsLoading || dopeLoading || notebookLoading || drillsLoading);
+  useEffect(() => {
+    if (ready) onLoad({ cleaning, torque, checklists, dope, notebook, customDrills });
+  }, [ready, cleaning, torque, checklists, dope, notebook, customDrills, onLoad]);
+  return null;
 }
 
 // ── Inner app — only renders when user is confirmed logged in ─────────────────
 function AppInner() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [tourOpen, setTourOpen]       = useState(false);
+  const [searchEpoch, setSearchEpoch] = useState(0);
+  const [extraData, setExtraData] = useState<Partial<SearchData>>({});
   const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const { profile } = useAuth();
+  const { profile, user, refreshProfile } = useAuth();
+  const { toast } = useToast();
+  // Theme: the profile's dark_mode (Supabase) is the source of truth; localStorage only avoids a flash on load.
+  const [darkMode, setDarkMode] = useState<boolean>(() => {
+    try { return localStorage.getItem('node-theme') !== 'light'; } catch { return true; }
+  });
 
   // Always start on the front page (Welcome) after login or when opening the site
   const [activeTab, setActiveTab] = useState<string>('');
@@ -74,8 +109,21 @@ function AppInner() {
   }, [sidebarOpen]);
 
   useEffect(() => {
-    if (profile) applyTheme(profile.theme || 'slate', profile.accent || 'amber', profile.dark_mode ?? true);
-  }, [profile]);
+    if (profile && typeof profile.dark_mode === 'boolean') setDarkMode(profile.dark_mode);
+  }, [profile?.dark_mode]);
+
+  useEffect(() => {
+    applyTheme(profile?.theme || 'slate', profile?.accent || 'amber', darkMode);
+  }, [darkMode, profile?.theme, profile?.accent]);
+
+  const toggleTheme = async () => {
+    const next = !darkMode;
+    setDarkMode(next);
+    if (!user) return;
+    const { error } = await supabase.from('profiles').update({ dark_mode: next }).eq('id', user.id);
+    if (error) { console.error('save theme:', error.message); toast('Could not save your theme choice', 'error'); return; }
+    await refreshProfile();
+  };
 
   const handleThemeChange = (theme: string, accent: string, darkMode: boolean) => {
     applyTheme(theme, accent, darkMode);
@@ -94,6 +142,7 @@ function AppInner() {
       { id: 'dope',     label: 'DOPE',           icon: Crosshair  },
       { id: 'range',    label: 'Range Session',  icon: Target     },
       { id: 'calendar', label: 'Match Calendar', icon: Calendar   },
+      { id: 'stats',    label: 'Match Statistics', icon: Trophy   },
       { id: 'drills',    label: 'Drill Center',   icon: Timer      },
     ]},
     { label: 'Load Development', items: [
@@ -113,6 +162,15 @@ function AppInner() {
   ];
 
   const allItems = navGroups.flatMap(g => g.items);
+
+  const searchSources = useMemo(() => buildSearchSources({
+    rifles, glass, accessories, gear, loads, ammo, sessions, matches, ...extraData,
+  }), [rifles, glass, accessories, gear, loads, ammo, sessions, matches, extraData]);
+
+  const goTo = (id: string) => {
+    if (id === 'feedback') setFeedbackOpen(true);
+    else setActiveTab(id);
+  };
   const activeLabel = allItems.find(i => i.id === activeTab)?.label ?? '';
   const activeGroup = navGroups.find(g => g.items.some(i => i.id === activeTab))?.label ?? '';
 
@@ -120,6 +178,7 @@ function AppInner() {
     <div className="min-h-screen text-slate-100 font-sans">
       {tourOpen    && <AppTour onClose={() => setTourOpen(false)} setActiveTab={setActiveTab} />}
       {feedbackOpen && <FeedbackModal onClose={() => setFeedbackOpen(false)} />}
+      {searchEpoch > 0 && <ExtraSearchData key={searchEpoch} onLoad={setExtraData} />}
 
       {/* Sidebar backdrop */}
       {sidebarOpen && (
@@ -229,6 +288,14 @@ function AppInner() {
               </div>
             </div>
 
+            {/* Centre: global search */}
+            <GlobalSearch
+              modules={allItems}
+              sources={searchSources}
+              onNavigate={goTo}
+              onOpen={() => setSearchEpoch(e => e + 1)}
+            />
+
             {/* Right: active section label + profile */}
             <div className="flex items-center gap-3">
               {activeLabel && (
@@ -237,6 +304,14 @@ function AppInner() {
                 </span>
               )}
               <div className="w-px h-5 bg-white/[0.08] hidden sm:block" />
+              <button
+                onClick={toggleTheme}
+                aria-label={darkMode ? 'Switch to light theme' : 'Switch to dark theme'}
+                title={darkMode ? 'Light theme' : 'Dark theme'}
+                className="text-slate-500 hover:text-slate-200 transition-colors p-1.5 rounded-md hover:bg-white/[0.06]"
+              >
+                {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+              </button>
               <button
                 onClick={() => setTourOpen(true)}
                 className="hidden sm:flex text-[10px] font-bold text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 hover:border-amber-500/40 px-2.5 py-1 rounded tracking-widest uppercase transition-all"
@@ -258,7 +333,7 @@ function AppInner() {
       {/* ── Hero / banner area — front page only ───────────────────────────── */}
       {activeTab === '' && (
       <div
-        className="border-b border-white/[0.05] relative overflow-hidden"
+        className="node-hero border-b border-white/[0.05] relative overflow-hidden"
         style={{ backgroundColor: '#0a0a0a' }}
       >
         {/* Subtle amber glow behind the banner */}
@@ -270,10 +345,21 @@ function AppInner() {
         />
 
         <div className="max-w-3xl mx-auto px-4 sm:px-6 py-4 sm:py-7 relative">
+          {/* Two artworks: gold-on-dark for the dark theme, bronze-on-paper for the light theme.
+              theme-light.css shows exactly one of them. */}
           <img
             src="/node-banner.png"
             alt="NODE"
-            className="w-full object-contain"
+            className="node-banner-dark w-full object-contain"
+            style={{ maxHeight: '215px' }}
+            onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
+          />
+          <img
+            src="/node-banner-light.png"
+            alt=""
+            aria-hidden="true"
+            loading="lazy"
+            className="node-banner-light w-full object-contain"
             style={{ maxHeight: '215px' }}
             onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }}
           />
@@ -284,7 +370,7 @@ function AppInner() {
       {/* ── Main content ───────────────────────────────────────────────────── */}
       <main key={activeTab} className="node-page-in max-w-3xl mx-auto px-3 sm:px-6 py-5 sm:py-9" style={{ minHeight: '60vh' }}>
         {activeGroup && <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-amber-600/70 mb-2">{activeGroup}</p>}
-        {activeTab === ''           && <Welcome setActiveTab={setActiveTab} navGroups={navGroups} onTour={() => setTourOpen(true)} rifles={rifles} loads={loads} sessions={sessions} matches={matches} />}
+        {activeTab === ''           && <Welcome setActiveTab={setActiveTab} navGroups={navGroups} onTour={() => setTourOpen(true)} rifles={rifles} loads={loads} sessions={sessions} matches={matches} ammo={ammo} />}
         {activeTab === 'rifles'      && <RifleManager rifles={rifles} setRifles={setRifles} sessions={sessions} ammo={ammo} />}
         {activeTab === 'glass'       && <GlassManager glass={glass} setGlass={setGlass} />}
         {activeTab === 'accessories' && <Accessories accessories={accessories} setAccessories={setAccessories} />}
@@ -295,6 +381,7 @@ function AppInner() {
         {activeTab === 'dope'        && <Dope rifles={rifles} />}
         {activeTab === 'range'       && <RangeSessionLogger sessions={sessions} setSessions={setSessions} rifles={rifles} loads={loads} ammo={ammo} setAmmo={setAmmo} />}
         {activeTab === 'calendar'    && <MatchCalendar matches={matches} setMatches={setMatches} />}
+        {activeTab === 'stats'       && <MatchStats matches={matches} setMatches={setMatches} rifles={rifles} />}
         {activeTab === 'drills'      && <DrillCenter />}
         {activeTab === 'analysis'    && <LoadAnalysis sessions={sessions} rifles={rifles} loads={loads} ammo={ammo} />}
         {activeTab === 'cleaning'    && <CleaningLog rifles={rifles} />}

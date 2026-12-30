@@ -10,6 +10,10 @@ import { generateId } from '../utils/id';
 import { useToast } from './ui/toast';
 import { PageHeader, HeaderButton } from './ui/PageHeader';
 import { EmptyState } from './ui/EmptyState';
+import { RowHeader, Cell } from './ui/RowGrid';
+
+const FAV_COLS = '68px minmax(0,1.6fr) minmax(0,1fr) 40px';
+const LOAD_COLS = '68px minmax(0,1.3fr) minmax(0,1fr) minmax(0,1fr) 136px';
 
 interface LoadFormProps {
   data: Partial<Load>;
@@ -303,21 +307,22 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
             {showFavorites ? <ChevronUp className="w-4 h-4 text-amber-600" /> : <ChevronDown className="w-4 h-4 text-amber-600" />}
           </button>
           {showFavorites && (
+            <div>
+            <div className="pt-2 bg-slate-900"><RowHeader cols={FAV_COLS} labels={['Charge', 'Bullet', 'Powder', '']} pad={16} /></div>
             <div className="divide-y divide-slate-800">
               {loads.filter(l => favorites.has(l.id)).map(load => (
-                <div key={load.id} className="flex items-center justify-between px-4 py-2.5 bg-slate-900 hover:bg-slate-800 transition-colors">
-                  <div className="flex items-center gap-3">
-                    <span className="text-xs font-bold text-amber-400 font-mono border border-amber-900/50 px-2 py-0.5 rounded">{load.charge}gr</span>
-                    <div>
-                      <span className="text-sm text-white">{load.bulletId}</span>
-                      {load.powderId && <span className="text-xs text-slate-500 ml-2">{load.powderId}</span>}
-                    </div>
+                <div key={load.id} className="node-row-grid node-stack px-4 py-2.5 bg-slate-900 hover:bg-slate-800 transition-colors" style={{ ['--cols' as any]: FAV_COLS }}>
+                  <span className="node-first block text-xs font-bold text-amber-400 font-mono tabular-nums border border-amber-900/50 px-2 py-0.5 rounded text-center">{load.charge}gr</span>
+                  <span className="min-w-0 truncate text-sm text-white" title={load.bulletId}>{load.bulletId}</span>
+                  <Cell>{load.powderId}</Cell>
+                  <div className="node-last flex items-center justify-end">
+                    <button onClick={() => toggleFavorite(load.id)} className="text-amber-400 hover:text-slate-500 transition-colors p-1" aria-label="Remove from favorites">
+                      <Star className="w-3.5 h-3.5" style={{ fill: 'currentColor' }} />
+                    </button>
                   </div>
-                  <button onClick={() => toggleFavorite(load.id)} className="text-amber-400 hover:text-slate-500 transition-colors p-1">
-                    <Star className="w-3.5 h-3.5" style={{ fill: 'currentColor' }} />
-                  </button>
                 </div>
               ))}
+            </div>
             </div>
           )}
         </div>
@@ -364,6 +369,8 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
                   {isOpen ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
                 </button>
                 {isOpen && (
+                  <div>
+                    <div className="pt-2 bg-slate-950"><RowHeader cols={LOAD_COLS} labels={[{ text: 'Charge' }, 'Powder', 'Brass', 'Primer', '']} pad={16} /></div>
                   <div className="divide-y divide-slate-800/50">
                     {sorted.map((load) => (
                       <div key={load.id}>
@@ -380,17 +387,13 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
                           </div>
                         ) : (
                           <div className="bg-slate-950">
-                            <div className="w-full flex items-center justify-between px-4 py-2.5 hover:bg-slate-900 transition-colors cursor-pointer"
+                            <div className="node-row-grid node-stack px-4 py-2.5 hover:bg-slate-900 transition-colors cursor-pointer" style={{ ['--cols' as any]: LOAD_COLS }}
                               onClick={() => setExpandedId(expandedId === load.id ? null : load.id)}>
-                              <div className="flex items-center gap-3">
-                                <span className="inline-block text-amber-400 text-xs font-bold border border-amber-900/50 px-2 py-0.5 rounded min-w-[56px] text-center font-mono">{load.charge}gr</span>
-                                <div className="flex flex-wrap gap-x-4 gap-y-0.5">
-                                  {load.powderId && <span className="text-xs"><span className="text-slate-600">Powder: </span><span className="text-slate-400">{load.powderId}</span></span>}
-                                  {load.caseId && <span className="text-xs"><span className="text-slate-600">Brass: </span><span className="text-slate-400">{load.caseId}</span></span>}
-                                  {load.primerId && <span className="text-xs"><span className="text-slate-600">Primer: </span><span className="text-slate-400">{load.primerId}</span></span>}
-                                </div>
-                              </div>
-                              <div className="flex items-center gap-1" onClick={e => e.stopPropagation()}>
+                              <span className="node-first block text-amber-400 text-xs font-bold border border-amber-900/50 px-2 py-0.5 rounded text-center font-mono tabular-nums">{load.charge}gr</span>
+                              <Cell label="Powder">{load.powderId}</Cell>
+                              <Cell label="Brass">{load.caseId}</Cell>
+                              <Cell label="Primer">{load.primerId}</Cell>
+                              <div className="node-last flex items-center justify-end gap-1" onClick={e => e.stopPropagation()}>
                                 <Button size="sm" variant="ghost" onClick={() => toggleFavorite(load.id)}
                                   className={`h-8 w-8 p-0 ${favorites.has(load.id) ? 'text-amber-400 hover:text-amber-300' : 'text-slate-600 hover:text-amber-400'} hover:bg-slate-700`}>
                                   <Star className="w-4 h-4" style={{ fill: favorites.has(load.id) ? 'currentColor' : 'none' }} />
@@ -401,20 +404,29 @@ export function LoadDevelopment({ loads, setLoads }: LoadDevelopmentProps) {
                               </div>
                             </div>
                             {expandedId === load.id && (
-                              <div className="px-4 pb-4 pt-1 border-t border-slate-800 grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-                                {load.primerId && <div><span className="text-slate-500 block text-xs mb-0.5">Primer</span><span className="text-white">{load.primerId}</span></div>}
-                                {load.oal ? <div><span className="text-slate-500 block text-xs mb-0.5">OAL</span><span className="text-white">{load.oal}"</span></div> : null}
-                                {load.seatingDepthIn ? <div><span className="text-slate-500 block text-xs mb-0.5">Seating Depth</span><span className="text-white">{load.seatingDepthIn}"</span></div> : null}
-                                {(load as any).distanceFromLands ? <div><span className="text-slate-500 block text-xs mb-0.5">Dist. from Lands</span><span className="text-white">{(load as any).distanceFromLands}"</span></div> : null}
-                                {(load as any).cbto ? <div><span className="text-slate-500 block text-xs mb-0.5">CBTO</span><span className="text-white">{(load as any).cbto}"</span></div> : null}
-                                {load.neckTensionIn ? <div><span className="text-slate-500 block text-xs mb-0.5">Neck Tension</span><span className="text-white">{load.neckTensionIn}"</span></div> : null}
-                                {load.notes && <div className="col-span-2 md:col-span-4"><span className="text-slate-500 block text-xs mb-0.5">Notes</span><span className="text-slate-300 italic">{load.notes}</span></div>}
+                              <div className="px-4 pb-4 pt-2 border-t border-slate-800 space-y-3">
+                                <div className="grid grid-cols-2 md:grid-cols-5 gap-x-3 gap-y-3 text-sm">
+                                  {([
+                                    ['OAL', load.oal],
+                                    ['Seating Depth', load.seatingDepthIn],
+                                    ['Dist. from Lands', (load as any).distanceFromLands],
+                                    ['CBTO', (load as any).cbto],
+                                    ['Neck Tension', load.neckTensionIn],
+                                  ] as [string, number | undefined][]).map(([label, v]) => (
+                                    <div key={label} className="min-w-0">
+                                      <span className="text-slate-500 block text-xs mb-0.5">{label}</span>
+                                      <span className={v ? 'text-white font-mono tabular-nums' : 'text-slate-700'}>{v ? `${v}"` : '—'}</span>
+                                    </div>
+                                  ))}
+                                </div>
+                                {load.notes && <div><span className="text-slate-500 block text-xs mb-0.5">Notes</span><span className="text-slate-300 italic">{load.notes}</span></div>}
                               </div>
                             )}
                           </div>
                         )}
                       </div>
                     ))}
+                  </div>
                   </div>
                 )}
               </div>

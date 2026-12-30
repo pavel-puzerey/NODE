@@ -766,7 +766,7 @@ export function RifleManager({ rifles, setRifles, sessions = [], ammo = [] }: Ri
                             style={{ width: 72, height: 'auto', cursor: 'zoom-in', border: '1px solid #2a2520', backgroundColor: '#0e0d0b' }}
                             className="object-contain rounded block" />
                           {hoveredRifleId === rifle.id && (
-                            <div className="absolute z-50 bottom-0 right-full mr-2 pointer-events-none" style={{ width: 220 }}>
+                            <div className="absolute z-50 bottom-0 right-full mr-2 pointer-events-none" style={{ width: 440, maxWidth: '60vw' }}>
                               <img src={rifleImages[rifle.id]} alt="Rifle enlarged"
                                 className="w-full h-auto object-contain rounded-lg"
                                 style={{ border: '1px solid #2a2520', backgroundColor: '#0e0d0b', boxShadow: '0 8px 32px rgba(0,0,0,0.9)' }} />

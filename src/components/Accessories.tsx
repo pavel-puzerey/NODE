@@ -6,6 +6,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Plus, Trash2, Save, Edit } from 'lucide-react';
 import { Accessory } from '../types';
 import { generateId } from '../utils/id';
+import { RowHeader } from './ui/RowGrid';
+
+const ACC_COLS = '176px minmax(0,1.6fr) minmax(0,1.7fr) 72px';
 
 interface AccessoriesProps {
   accessories: Accessory[];
@@ -204,9 +207,11 @@ export function Accessories({ accessories, setAccessories }: AccessoriesProps) {
         brand: formData.brand,
         model: formData.model,
         weight: formData.weight,
+        fillType: (formData as any).fillType,
+        ballhead: (formData as any).ballhead,
         notes: formData.notes,
         createdAt: original?.createdAt || new Date().toISOString(),
-      };
+      } as Accessory;
       setAccessories((prev: Accessory[]) => prev.map(item => item.id === editingId ? updatedItem : item));
     } else {
       const newItem: Accessory = {
@@ -216,9 +221,11 @@ export function Accessories({ accessories, setAccessories }: AccessoriesProps) {
         brand: formData.brand,
         model: formData.model,
         weight: formData.weight,
+        fillType: (formData as any).fillType,
+        ballhead: (formData as any).ballhead,
         notes: formData.notes,
         createdAt: new Date().toISOString(),
-      };
+      } as Accessory;
       setAccessories((prev: Accessory[]) => [...prev, newItem]);
     }
 
@@ -242,6 +249,10 @@ export function Accessories({ accessories, setAccessories }: AccessoriesProps) {
     setIsAdding(false);
     setEditingId(null);
   };
+
+  // Alphabetical by type, then brand and model (display order only)
+  const sortedAccessories = [...accessories].sort((a, b) =>
+    `${a.accessoryType} ${a.brand} ${a.model}`.localeCompare(`${b.accessoryType} ${b.brand} ${b.model}`, undefined, { sensitivity: 'base', numeric: true }));
 
   return (
     <div className="space-y-6">
@@ -267,7 +278,8 @@ export function Accessories({ accessories, setAccessories }: AccessoriesProps) {
       )}
 
       <div className="space-y-2">
-        {accessories.map((item) => (
+        {accessories.length > 0 && <RowHeader cols={ACC_COLS} labels={['Type', 'Item', 'Details', '']} />}
+        {sortedAccessories.map((item) => (
           <div key={item.id}>
             {editingId === item.id ? (
               <AccessoryForm
@@ -280,20 +292,20 @@ export function Accessories({ accessories, setAccessories }: AccessoriesProps) {
                 onAddCustomType={handleAddCustomType}
               />
             ) : (
-              <div className="w-full flex items-center justify-between p-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-md transition-colors">
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className="inline-block text-amber-400 text-xs font-bold uppercase tracking-widest border border-amber-900/50 px-2 py-0.5 rounded min-w-[110px] text-center flex-shrink-0">{item.accessoryType}</span>
-                  <div className="min-w-0">
-                    <div className="font-medium text-white text-sm">{item.brand} {item.model}</div>
-                    <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-0.5">
-                      {item.weight && item.accessoryType === 'Shooting Bag' && <span className="text-xs"><span className="text-slate-600">Weight: </span><span className="text-slate-400">{item.weight} lbs</span></span>}
-                      {(item as any).fillType && item.accessoryType === 'Shooting Bag' && <span className="text-xs"><span className="text-slate-600">Fill: </span><span className="text-slate-400">{(item as any).fillType}</span></span>}
-                      {(item as any).ballhead && item.accessoryType === 'Tripod' && <span className="text-xs"><span className="text-slate-600">Ballhead: </span><span className="text-slate-400">{(item as any).ballhead}</span></span>}
-                      {item.notes && <span className="text-xs"><span className="text-slate-600">Notes: </span><span className="text-slate-400">{item.notes}</span></span>}
-                    </div>
-                  </div>
+              <div className="node-row-grid node-stack p-3 bg-slate-900 hover:bg-slate-800 border border-slate-800 rounded-md transition-colors" style={{ ['--cols' as any]: ACC_COLS }}>
+                <span className="node-first block text-amber-400 text-xs font-bold uppercase tracking-wider border border-amber-900/50 px-2 py-0.5 rounded text-center leading-tight break-words">{item.accessoryType}</span>
+                <div className="min-w-0 font-medium text-white text-sm truncate" title={`${item.brand} ${item.model}`}>{item.brand} {item.model}</div>
+                <div className="min-w-0 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
+                  {(() => {
+                    const parts: React.ReactNode[] = [];
+                    if (item.weight && item.accessoryType === 'Shooting Bag') parts.push(<span key="w"><span className="text-slate-600">Weight: </span><span className="text-slate-400">{item.weight} lbs</span></span>);
+                    if ((item as any).fillType && item.accessoryType === 'Shooting Bag') parts.push(<span key="f"><span className="text-slate-600">Fill: </span><span className="text-slate-400">{(item as any).fillType}</span></span>);
+                    if ((item as any).ballhead && item.accessoryType === 'Tripod') parts.push(<span key="b"><span className="text-slate-600">Ballhead: </span><span className="text-slate-400">{(item as any).ballhead}</span></span>);
+                    if (item.notes) parts.push(<span key="n"><span className="text-slate-600">Notes: </span><span className="text-slate-400">{item.notes}</span></span>);
+                    return parts.length ? parts : <span className="text-slate-700">—</span>;
+                  })()}
                 </div>
-                <div className="flex items-center gap-1 flex-shrink-0">
+                <div className="node-last flex items-center justify-end gap-1">
                   <Button variant="ghost" size="icon" onClick={() => handleEdit(item)} className="text-slate-400 hover:text-white hover:bg-slate-700 h-8 w-8"><Edit className="h-4 w-4" /></Button>
                   <Button variant="ghost" size="icon" onClick={() => handleDelete(item.id)} className="text-slate-400 hover:text-red-400 hover:bg-slate-700 h-8 w-8"><Trash2 className="h-4 w-4" /></Button>
                 </div>

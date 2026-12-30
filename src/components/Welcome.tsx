@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ChevronRight, ChevronDown } from 'lucide-react';
 import { StatCard } from './ui/StatCard';
 import { useNotebook } from '../hooks/useNotebook';
+import { useAmmoSettings } from '../hooks/useAmmoSettings';
 
 interface NavGroup { label: string; items: { id: string; label: string; icon: React.ElementType }[] }
 
@@ -13,6 +14,7 @@ interface WelcomeProps {
   loads: unknown[];
   sessions: { sessionDate?: string }[];
   matches: { name: string; date: string }[];
+  ammo?: { startingQuantity?: number; transactions?: { type: 'in' | 'out'; quantity: number }[] }[];
 }
 
 const STEPS: { title: string; text: string; tab: string; action: string }[] = [
@@ -36,8 +38,18 @@ function todayKey() {
   return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`;
 }
 
-export function Welcome({ setActiveTab, navGroups, onTour, rifles, loads, sessions, matches }: WelcomeProps) {
+export function Welcome({ setActiveTab, navGroups, onTour, rifles, loads, sessions, matches, ammo = [] }: WelcomeProps) {
   const { items, loading: nbLoading, loadError } = useNotebook();
+  const { onHandOffset, loaded: ammoLoaded } = useAmmoSettings();
+
+  // Same calculation as the Total On Hand figure in Ammo Inventory (items plus pre-log stock).
+  const totalAmmo = useMemo(
+    () => ammo.reduce((sum, a) => {
+      const delta = (a.transactions ?? []).reduce((d, t) => d + (t.type === 'in' ? t.quantity : -t.quantity), 0);
+      return sum + Math.max(0, (a.startingQuantity ?? 0) + delta);
+    }, 0) + onHandOffset,
+    [ammo, onHandOffset]
+  );
 
   const nextMatch = useMemo(() => {
     const t = todayKey();
@@ -55,11 +67,6 @@ export function Welcome({ setActiveTab, navGroups, onTour, rifles, loads, sessio
   );
 
   const openActions = items.filter(i => i.kind === 'action' && !i.done).length;
-  const nextTraining = useMemo(() => {
-    const t = todayKey();
-    return items.filter(i => i.kind === 'training' && !i.done && (i.data.date ?? '') >= t)
-      .sort((a, b) => (a.data.date ?? '').localeCompare(b.data.date ?? ''))[0];
-  }, [items]);
 
   const setupDone = rifles.length > 0 && loads.length > 0;
   const [showSetup, setShowSetup] = useState(!setupDone);
@@ -83,7 +90,7 @@ export function Welcome({ setActiveTab, navGroups, onTour, rifles, loads, sessio
           <StatCard label="Range sessions" value={sessionDays} detail={lastSession ? `Last: ${formatDate(lastSession)}` : 'None logged yet'} onClick={() => setActiveTab('range')} />
           <StatCard compact label="Next match" value={nextMatch ? formatDate(nextMatch.date) : '—'} detail={nextMatch ? nextMatch.name : 'Nothing scheduled'} onClick={() => setActiveTab('calendar')} />
           <StatCard label="Open action items" value={nbLoading || loadError ? '—' : openActions} detail={loadError ? 'Notebook unavailable' : undefined} onClick={() => setActiveTab('notebook')} />
-          <StatCard compact label="Next training" value={nextTraining?.data.date ? formatDate(nextTraining.data.date) : '—'} detail={nextTraining ? nextTraining.title : 'Nothing scheduled'} onClick={() => setActiveTab('notebook')} />
+          <StatCard label="Ammo on hand" value={ammoLoaded ? totalAmmo.toLocaleString() : '—'} detail="rounds in stock" onClick={() => setActiveTab('ammo')} />
         </div>
       </section>
 

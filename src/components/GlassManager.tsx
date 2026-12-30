@@ -8,6 +8,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Plus, Trash2, ChevronDown, ChevronUp, Search, Glasses, Crosshair, Eye, Ruler, Camera, Edit2, X } from 'lucide-react';
 import { Glass } from '../types';
 import { generateId } from '../utils/id';
+import { RowHeader, Cell } from './ui/RowGrid';
+
+const OPT_COLS = '168px minmax(0,1.5fr) minmax(0,1fr) 112px';
 
 interface GlassManagerProps {
   glass: Glass[];
@@ -93,6 +96,10 @@ export function GlassManager({ glass, setGlass }: GlassManagerProps) {
     'red-dot':       'Red Dot',
     'prism-scope':   'Prism Scope',
   }[t] ?? 'Glass');
+
+  // Alphabetical by type label, then brand and model (display order only)
+  const sortedGlass = [...glass].sort((a, b) =>
+    `${getTypeLabel(a.type)} ${a.brand} ${a.model}`.localeCompare(`${getTypeLabel(b.type)} ${b.brand} ${b.model}`, undefined, { sensitivity: 'base', numeric: true }));
 
   // ── Change reticle photo directly from expanded view ─────────────────────
   const handleInlineReticleChange = async (itemId: string, file: File) => {
@@ -373,27 +380,23 @@ export function GlassManager({ glass, setGlass }: GlassManagerProps) {
             <p className="text-xs mt-1" style={{ color: '#4a4238' }}>Click to start tracking optics</p>
           </div>
         ) : (
-          glass.map((item) => (
+          <>
+          <RowHeader cols={OPT_COLS} labels={['Type', 'Item', 'Magnification', '']} />
+          {sortedGlass.map((item) => (
             <div key={item.id}>
               {/* Row button */}
               <button
                 onClick={() => setExpandedId(expandedId === item.id ? null : item.id)}
-                className="w-full flex items-center justify-between p-3 rounded-md border text-left transition-colors"
-                style={{ backgroundColor: '#111110', borderColor: expandedId === item.id ? '#2a2520' : '#1e1c19', borderBottomLeftRadius: expandedId === item.id ? 0 : undefined, borderBottomRightRadius: expandedId === item.id ? 0 : undefined }}
+                className="node-row-grid node-stack w-full p-3 rounded-md border text-left transition-colors"
+                style={{ ['--cols' as any]: OPT_COLS, backgroundColor: '#111110', borderColor: expandedId === item.id ? '#2a2520' : '#1e1c19', borderBottomLeftRadius: expandedId === item.id ? 0 : undefined, borderBottomRightRadius: expandedId === item.id ? 0 : undefined }}
               >
-                <div className="flex items-center gap-3">
-                  <span className="inline-block text-xs font-bold uppercase tracking-widest px-2 py-0.5 rounded min-w-[120px] text-center"
-                    style={{ color: '#C9A84C', border: '1px solid rgba(90,67,29,0.5)' }}>
-                    {getTypeLabel(item.type)}
-                  </span>
-                  <div>
-                    <div className="font-medium text-sm" style={{ color: '#C9A84C' }}>{item.brand} {item.model}</div>
-                    {(item.magnification || (item as any).binoMagnification) && (
-                      <div className="text-xs" style={{ color: '#786040' }}>{item.magnification || (item as any).binoMagnification}</div>
-                    )}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1">
+                <span className="node-first block text-xs font-bold uppercase tracking-wider px-2 py-0.5 rounded text-center leading-tight break-words"
+                  style={{ color: '#C9A84C', border: '1px solid rgba(90,67,29,0.5)' }}>
+                  {getTypeLabel(item.type)}
+                </span>
+                <div className="min-w-0 font-medium text-sm truncate" style={{ color: '#C9A84C' }} title={`${item.brand} ${item.model}`}>{item.brand} {item.model}</div>
+                <Cell mono label="Magnification">{item.magnification || (item as any).binoMagnification}</Cell>
+                <div className="node-last flex items-center justify-end gap-1">
                   <Button size="sm" variant="ghost" onClick={e => { e.stopPropagation(); startEdit(item); }} className="text-[#786040] hover:text-[#C9A84C] h-8 w-8 p-0">
                     <Edit2 className="w-4 h-4" />
                   </Button>
@@ -509,7 +512,8 @@ export function GlassManager({ glass, setGlass }: GlassManagerProps) {
                 </div>
               )}
             </div>
-          ))
+          ))}
+          </>
         )}
       </div>
 

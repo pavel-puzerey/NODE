@@ -1,0 +1,18 @@
+/* Shared column grid for list rows: every row in a list uses the same column template, so values line up. */
+.node-row-grid { display: grid; grid-template-columns: var(--cols); column-gap: 12px; align-items: center; }
+.node-row-head { padding-top: 0; padding-bottom: 4px; font-size: 10px; font-weight: 700; letter-spacing: 0.15em; text-transform: uppercase; color: #64748b; }
+.node-row-head > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.node-right { text-align: right; }
+.node-label-sm { display: none; }
+
+@media (max-width: 767px) {
+  .node-row-head { display: none; }
+  .node-row-grid { grid-template-columns: var(--cols-sm, var(--cols)); }
+  .node-hide-sm { display: none !important; }
+  .node-label-sm { display: inline; color: #64748b; }
+  /* Stacked layout: first cell and actions share the top line, everything else gets its own line. */
+  .node-row-grid.node-stack { grid-template-columns: minmax(0, 1fr) auto; row-gap: 6px; }
+  .node-row-grid.node-stack > * { grid-column: 1 / -1; }
+  .node-row-grid.node-stack > .node-first { grid-column: 1; grid-row: 1; justify-self: start; min-width: 110px; }
+  .node-row-grid.node-stack > .node-last { grid-column: 2; grid-row: 1; }
+}
