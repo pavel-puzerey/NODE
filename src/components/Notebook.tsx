@@ -259,8 +259,7 @@ export function Notebook() {
         <EmptyState
           icon={cfg.icon}
           title={query ? 'Nothing matches your search' : cfg.empty}
-          text={query ? 'Try different words.' : undefined}
-          action={!query ? <button onClick={openAdd} className="text-xs text-amber-400 hover:text-amber-300">{cfg.addLabel}</button> : undefined}
+          text={query ? 'Try different words.' : `Use the “${cfg.addLabel}” button at the top of the page to create one.`}
         />
       ) : groups.map(g => (
         <div key={g.name} className="space-y-2">

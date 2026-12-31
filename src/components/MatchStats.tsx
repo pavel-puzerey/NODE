@@ -17,10 +17,11 @@ import { extractPdfText } from '../utils/pdfText';
 import { useMatchStats } from '../hooks/useMatchStats';
 import {
   MatchRow, MatchStatRecord, StageResult, STAGE_TYPES,
-  buildRows, seasonsOf, summarize, byStageType, bestWorst, hitsHistogram, timeStats, topFinishes, bySeason, parseImpactReport, guessStageType,
+  buildRows, normalizeStageType, seasonsOf, summarize, byStageType, bestWorst, hitsHistogram, timeStats, topFinishes, bySeason, parseImpactReport, guessStageType, hitsDistribution,
   fmtPct, fmtNum, fmtTime,
 } from '../utils/matchStats';
 
+const MEDIAN = '#a855f7';
 const CHART = { axis: '#94a3b8', grid: '#334155', amber: '#d97706', blue: '#3b82f6', green: '#22c55e', red: '#ef4444' };
 const TOOLTIP_STYLE = { backgroundColor: '#0f172a', border: '1px solid #334155', borderRadius: '8px', fontSize: '12px', boxShadow: '0 8px 24px rgba(0,0,0,0.5)' };
 const IN = 'bg-slate-950 border-slate-700 text-white h-9';
@@ -79,6 +80,38 @@ function Toggle<T extends string>({ value, options, onChange }: { value: T; opti
   );
 }
 
+/** One column per stage, one square per target: orange = hit, beige = miss, outlined = not fired. */
+function StageWaffle({ stages }: { stages: StageResult[] }) {
+  const n = stages.length;
+  const maxT = Math.max(...stages.map(s => s.targets), 1);
+  const anyNotFired = stages.some(s => (s.noShots || 0) > 0);
+  const gap = 3;
+  return (
+    <div>
+      <div role="img" aria-label={`Stage results: ${stages.map(s => `${s.name} ${s.hits} of ${s.targets}`).join(', ')}`}
+        className="grid items-end" style={{ gridTemplateColumns: `repeat(${n}, minmax(0, 1fr))`, gap, maxWidth: n * 30 }}>
+        {stages.map((s, i) => {
+          const fired = s.targets - (s.noShots || 0);
+          return (
+            <div key={s.id} className="flex flex-col-reverse" style={{ gap }}
+              title={`${s.name}: ${s.hits}/${s.targets} hits${s.noShots ? `, ${s.noShots} not fired` : ''}`}>
+              {Array.from({ length: Math.min(s.targets, maxT) }, (_, k) => {
+                const state = k < s.hits ? 'hit' : k < fired ? 'miss' : 'skip';
+                return <span key={k} className="block w-full aspect-square rounded-[2px]"
+                  style={state === 'hit' ? { backgroundColor: '#e4572e' }
+                    : state === 'miss' ? { backgroundColor: 'rgba(148,163,184,0.45)' }
+                    : { border: '1px solid rgba(148,163,184,0.55)' }} />;
+              })}
+              {n <= 24 && <span className="text-[9px] text-slate-500 text-center leading-none mt-1 order-first">{i + 1}</span>}
+            </div>
+          );
+        })}
+      </div>
+      <p className="text-xs text-slate-500 mt-2">Each column is a stage. Orange squares are hits, gray squares are misses.{anyNotFired ? ' Outlined squares were not fired.' : ''}</p>
+    </div>
+  );
+}
+
 const Empty = ({ text }: { text: string }) => <p className="text-xs text-slate-500 py-8 text-center">{text}</p>;
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -109,6 +142,7 @@ export function MatchStats({ matches, setMatches, rifles }: Props) {
   const bw = useMemo(() => bestWorst(types), [types]);
   const hist = useMemo(() => hitsHistogram(rows), [rows]);
   const times = useMemo(() => timeStats(rows), [rows]);
+  const dist = useMemo(() => hitsDistribution(rows), [rows]);
   const seasons = useMemo(() => bySeason(scoped), [scoped]);
 
   const allStages = rows.flatMap(r => r.stages);
@@ -261,7 +295,13 @@ export function MatchStats({ matches, setMatches, rifles }: Props) {
           </div>
 
           {/* Stages by number of hits */}
-          <Section title="Stages by number of hits" subtitle="How many stages ended with each number of hits.">
+          <Section title="Stages by number of hits" subtitle="How many stages ended with each number of hits."
+            right={dist && (
+              <div className="flex items-center gap-3 text-xs text-slate-400">
+                <span className="flex items-center gap-1.5"><span className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: CHART.blue }} />Mean <span className="font-mono text-white">{dist.mean.toFixed(1)}</span></span>
+                <span className="flex items-center gap-1.5"><span className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: MEDIAN }} />Median <span className="font-mono text-white">{Number.isInteger(dist.median) ? dist.median : dist.median.toFixed(1)}</span></span>
+              </div>
+            )}>
             {hist.length === 0 ? <Empty text="Log stage scores to see this chart." /> : (
               <div className="grid gap-4 md:grid-cols-[1fr_220px] items-center">
                 <div style={{ height: 260 }}>
@@ -272,6 +312,10 @@ export function MatchStats({ matches, setMatches, rifles }: Props) {
                       <YAxis allowDecimals={false} width={44} tick={{ fill: CHART.axis, fontSize: 11 }} stroke={CHART.grid} label={{ value: 'Number of stages', angle: -90, position: 'insideLeft', offset: 4, style: { textAnchor: 'middle' }, fill: CHART.axis, fontSize: 11 }} />
                       <Tooltip contentStyle={TOOLTIP_STYLE} itemStyle={{ color: '#f8fafc' }} labelStyle={{ color: CHART.axis }} labelFormatter={(l: any) => `${l} hits`} formatter={(v: any) => [v, 'Stages']} />
                       <Bar dataKey="stages" fill={CHART.amber} radius={[3, 3, 0, 0]} />
+                      {/* hidden numeric axis lined up with the bar positions so the lines can sit between categories */}
+                      <XAxis xAxisId="n" type="number" hide domain={[-0.5, hist.length - 0.5]} />
+                      {dist && <ReferenceLine xAxisId="n" x={dist.mean} stroke={CHART.blue} strokeWidth={2} strokeDasharray="5 4" />}
+                      {dist && <ReferenceLine xAxisId="n" x={dist.median} stroke={MEDIAN} strokeWidth={2} strokeDasharray="2 3" />}
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -344,11 +388,13 @@ export function MatchStats({ matches, setMatches, rifles }: Props) {
             <Section title="Miles traveled to matches" subtitle="Round-trip miles you logged for each match.">
               {trips.length === 0 ? <Empty text="Add round-trip miles to a match to see travel." /> : (
                 <>
-                  <div className="grid grid-cols-3 gap-2 mb-3 text-center">
+                  <div className="grid grid-cols-4 gap-2 mb-1 text-center">
                     <div><p className="text-lg font-mono font-bold text-amber-400">{fmtNum(sum.miles)}</p><p className="text-[10px] uppercase tracking-widest text-slate-500">Total</p></div>
                     <div><p className="text-lg font-mono font-bold text-amber-400">{fmtNum(sum.miles / sum.milesMatches)}</p><p className="text-[10px] uppercase tracking-widest text-slate-500">Average</p></div>
                     <div><p className="text-lg font-mono font-bold text-amber-400">{fmtNum(sum.longestTrip ?? 0)}</p><p className="text-[10px] uppercase tracking-widest text-slate-500">Longest</p></div>
+                    <div><p className="text-lg font-mono font-bold text-amber-400">{sum.hits > 0 ? (sum.miles / sum.hits).toFixed(1) : '—'}</p><p className="text-[10px] uppercase tracking-widest text-slate-500">Miles / impact</p></div>
                   </div>
+                  <p className="text-[11px] text-slate-500 mb-3 text-center">Miles per impact = total miles ÷ total impacts (misses and shots not fired are not counted).</p>
                   <div style={{ height: trips.length > 4 ? 235 : 195 }}>
                     <ResponsiveContainer width="100%" height="100%">
                       <BarChart data={trips} margin={{ left: 4, right: 8, top: 4, bottom: 4 }}>
@@ -465,21 +511,24 @@ export function MatchStats({ matches, setMatches, rifles }: Props) {
                       <div className="flex items-center gap-1 flex-shrink-0">
                         <Button size="icon" variant="ghost" onClick={() => setFormFor(r.id)} className="text-slate-400 hover:text-white hover:bg-slate-700 h-8 w-8" aria-label="Edit results"><Pencil className="h-4 w-4" /></Button>
                         {r.record && <Button size="icon" variant="ghost" onClick={() => onDelete(r)} className="text-slate-400 hover:text-red-400 hover:bg-slate-700 h-8 w-8" aria-label="Delete results"><Trash2 className="h-4 w-4" /></Button>}
-                        {open ? <ChevronUp className="w-4 h-4 text-slate-500" /> : <ChevronDown className="w-4 h-4 text-slate-500" />}
+                        <Button size="icon" variant="ghost" onClick={() => setExpanded(open ? null : r.id)} className="text-slate-400 hover:text-white hover:bg-slate-700 h-8 w-8" aria-label={open ? 'Collapse match' : 'Expand match'}>
+                          {open ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+                        </Button>
                       </div>
                     </div>
                     {open && (
                       <div className="px-3 pb-3 border-t border-slate-800">
+                        {r.stages.length > 0 && <div className="pt-3 pb-1"><StageWaffle stages={r.stages} /></div>}
                         {r.stages.length === 0 ? (
                           <p className="text-xs text-slate-500 pt-2">No stages logged. Use the pencil to add stage results.</p>
                         ) : (
                           <div className="overflow-x-auto">
                             <table className="w-full text-xs font-mono mt-2 min-w-[480px]">
-                              <thead><tr className="text-left text-[10px] uppercase tracking-widest text-slate-500"><th className="py-1">Stage</th><th>Type</th><th>Hits</th><th>Not fired</th><th>Time</th><th>Limit</th></tr></thead>
+                              <thead><tr className="text-left text-[10px] uppercase tracking-widest text-slate-500"><th className="py-1 pr-2 w-8">#</th><th>Stage</th><th>Type</th><th>Hits</th><th>Not fired</th><th>Time</th><th>Limit</th></tr></thead>
                               <tbody className="text-slate-300">
-                                {r.stages.map(s => (
+                                {r.stages.map((s, i) => (
                                   <tr key={s.id} className="border-t border-slate-800">
-                                    <td className="py-1 pr-2">{s.name}</td><td className="pr-2">{s.type || '—'}</td>
+                                    <td className="py-1 pr-2 font-mono text-slate-500">{i + 1}</td><td className="pr-2">{s.name}</td><td className="pr-2">{s.type || '—'}</td>
                                     <td className="pr-2" style={{ color: s.hits >= s.targets && s.targets > 0 ? CHART.green : undefined }}>{s.hits}/{s.targets}</td>
                                     <td className="pr-2">{s.noShots || '—'}</td>
                                     <td className="pr-2">{fmtTime(s.timeSec)}</td><td>{fmtTime(s.limitSec)}</td>
@@ -554,9 +603,15 @@ function ResultForm({ matchId, calendar, rows, rifles, onClose, onSave }: {
   const [importMsg, setImportMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [stages, setStages] = useState<StageDraft[]>(
     rec?.stages.length
-      ? rec.stages.map(s => ({ id: s.id, name: s.name, type: s.type, targets: s2(s.targets), hits: s2(s.hits), noShots: s.noShots ? String(s.noShots) : '', time: s2(s.timeSec), limit: s2(s.limitSec) }))
+      ? rec.stages.map(s => ({ id: s.id, name: s.name, type: normalizeStageType(s.type), targets: s2(s.targets), hits: s2(s.hits), noShots: s.noShots ? String(s.noShots) : '', time: s2(s.timeSec), limit: s2(s.limitSec) }))
       : [blankStage(1)]);
   const [saving, setSaving] = useState(false);
+  // stages whose type is a custom (not-in-list) value show a text box instead of the dropdown
+  const [customIds, setCustomIds] = useState<Set<string>>(() => new Set(stages.filter(s => s.type && !STAGE_TYPES.includes(s.type)).map(s => s.id)));
+  const setType = (id: string, v: string) => {
+    if (v === '__custom__') { setCustomIds(c => new Set(c).add(id)); upd(id, { type: '' }); }
+    else { setCustomIds(c => { const n = new Set(c); n.delete(id); return n; }); upd(id, { type: v }); }
+  };
 
   const chosen = pick && pick !== '__new__' ? calendar.find(m => m.id === pick) : null;
   const loggedIds = new Set(rows.filter(r => r.record).map(r => r.id));
@@ -716,31 +771,48 @@ function ResultForm({ matchId, calendar, rows, rifles, onClose, onSave }: {
 
         {/* Stages */}
         <div>
-          <div className="flex items-center justify-between mb-2">
-            <div>
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-1 sm:gap-4 mb-2">
+            <div className="min-w-0">
               <h4 className="text-sm font-semibold text-white">Stages</h4>
               <p className="text-xs text-slate-500">Targets = shots available. Hits = impacts. Not fired = shots you did not take (no-shots). Time and limit in seconds.</p>
             </div>
-            <p className="text-xs font-mono text-slate-400">{tot.h}/{tot.t}{tot.t ? ` · ${((tot.h / tot.t) * 100).toFixed(1)}%` : ''}{tot.n ? ` · ${tot.n} not fired` : ''}</p>
+            <p className="text-xs font-mono text-slate-400 whitespace-nowrap shrink-0 sm:pt-0.5">{tot.h}/{tot.t}{tot.t ? ` · ${((tot.h / tot.t) * 100).toFixed(1)}%` : ''}{tot.n ? ` · ${tot.n} not fired` : ''}</p>
           </div>
-          <div className="hidden sm:grid gap-2 mb-1 text-[10px] font-bold uppercase tracking-widest text-slate-500 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_64px_64px_72px_72px_72px_32px]">
-            <span>Stage</span><span>Type</span><span>Targets</span><span>Hits</span><span>Not fired</span><span>Time (s)</span><span>Limit (s)</span><span />
-          </div>
-          <datalist id="stage-types">{STAGE_TYPES.map(t => <option key={t} value={t} />)}</datalist>
-          <div className="space-y-2">
-            {stages.map((s, i) => (
-              <div key={s.id} className="grid grid-cols-2 gap-2 items-end rounded-md border border-slate-800 sm:border-0 p-2 sm:p-0 sm:grid-cols-[minmax(0,1.3fr)_minmax(0,1.3fr)_64px_64px_72px_72px_72px_32px]">
-                <label className="block"><span className="sm:hidden text-[10px] text-slate-500">Stage</span><Input value={s.name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { name: e.target.value })} className={IN} aria-label={`Stage ${i + 1} name`} /></label>
-                <label className="block"><span className="sm:hidden text-[10px] text-slate-500">Type</span><Input list="stage-types" value={s.type} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { type: e.target.value })} className={IN} placeholder="e.g., Barricade" aria-label={`Stage ${i + 1} type`} /></label>
-                <label className="block"><span className="sm:hidden text-[10px] text-slate-500">Targets</span><Input type="number" min={0} value={s.targets} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { targets: e.target.value })} className={IN} aria-label={`Stage ${i + 1} targets`} /></label>
-                <label className="block"><span className="sm:hidden text-[10px] text-slate-500">Hits</span><Input type="number" min={0} value={s.hits} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { hits: e.target.value })} className={IN} aria-label={`Stage ${i + 1} hits`} /></label>
-                <label className="block"><span className="sm:hidden text-[10px] text-slate-500">Not fired</span><Input type="number" min={0} value={s.noShots} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { noShots: e.target.value })} className={IN} aria-label={`Stage ${i + 1} shots not fired`} /></label>
-                <label className="block"><span className="sm:hidden text-[10px] text-slate-500">Time (s)</span><Input type="number" min={0} value={s.time} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { time: e.target.value })} className={IN} aria-label={`Stage ${i + 1} time`} /></label>
-                <label className="block"><span className="sm:hidden text-[10px] text-slate-500">Limit (s)</span><Input type="number" min={0} value={s.limit} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { limit: e.target.value })} className={IN} aria-label={`Stage ${i + 1} time limit`} /></label>
-                <button type="button" onClick={() => setStages(p => p.filter(x => x.id !== s.id))} disabled={stages.length === 1} aria-label={`Remove stage ${i + 1}`}
-                  className="h-9 w-8 flex items-center justify-center text-slate-500 hover:text-red-400 disabled:opacity-30 disabled:hover:text-slate-500"><X className="w-4 h-4" /></button>
-              </div>
-            ))}
+                    <div className="space-y-3">
+            {stages.map((s, i) => {
+              const over = (parseInt(s.hits) || 0) + (parseInt(s.noShots) || 0) > (parseInt(s.targets) || 0);
+              const F = 'block text-[11px] font-medium text-slate-400 mb-1';
+              return (
+                <div key={s.id} className="rounded-lg border border-slate-800 bg-slate-900/40 p-3">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-semibold text-white">Stage {i + 1}</span>
+                    <div className="flex items-center gap-3">
+                      {over && <span className="text-[11px] text-red-400">Hits + not fired exceeds targets</span>}
+                      <button type="button" onClick={() => setStages(p => p.filter(x => x.id !== s.id))} disabled={stages.length === 1} aria-label={`Remove stage ${i + 1}`}
+                        className="flex items-center gap-1 text-xs text-slate-500 hover:text-red-400 disabled:opacity-30 disabled:hover:text-slate-500"><X className="w-3.5 h-3.5" />Remove</button>
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-2 sm:grid-cols-10 gap-x-3 gap-y-2">
+                    <label className="block col-span-2 sm:col-span-5"><span className={F}>Stage name</span><Input value={s.name} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { name: e.target.value })} className={IN} aria-label={`Stage ${i + 1} name`} /></label>
+                    <div className="block col-span-2 sm:col-span-5">
+                      <label className={F} htmlFor={`stage-type-${s.id}`}>Stage type</label>
+                      <select id={`stage-type-${s.id}`} value={customIds.has(s.id) ? '__custom__' : s.type} onChange={e => setType(s.id, e.target.value)}
+                        className={`${IN} w-full rounded-md border px-3`} aria-label={`Stage ${i + 1} type`}>
+                        <option value="">Select a type…</option>
+                        {STAGE_TYPES.map(t => <option key={t} value={t}>{t}</option>)}
+                        <option value="__custom__">Custom type…</option>
+                      </select>
+                      {customIds.has(s.id) && <Input value={s.type} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { type: e.target.value })} className={`${IN} mt-1.5`} placeholder="Enter a custom type" aria-label={`Stage ${i + 1} custom type`} autoFocus />}
+                    </div>
+                    <label className="block sm:col-span-2"><span className={F}>Targets</span><Input type="number" min={0} value={s.targets} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { targets: e.target.value })} className={IN} aria-label={`Stage ${i + 1} targets`} /></label>
+                    <label className="block sm:col-span-2"><span className={F}>Hits</span><Input type="number" min={0} value={s.hits} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { hits: e.target.value })} className={IN} aria-label={`Stage ${i + 1} hits`} /></label>
+                    <label className="block sm:col-span-2"><span className={F}>Not fired</span><Input type="number" min={0} value={s.noShots} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { noShots: e.target.value })} className={IN} aria-label={`Stage ${i + 1} shots not fired`} /></label>
+                    <label className="block sm:col-span-2"><span className={F}>Time (s)</span><Input type="number" min={0} value={s.time} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { time: e.target.value })} className={IN} aria-label={`Stage ${i + 1} time`} /></label>
+                    <label className="block sm:col-span-2"><span className={F}>Time limit (s)</span><Input type="number" min={0} value={s.limit} onChange={(e: React.ChangeEvent<HTMLInputElement>) => upd(s.id, { limit: e.target.value })} className={IN} aria-label={`Stage ${i + 1} time limit`} /></label>
+                  </div>
+                </div>
+              );
+            })}
           </div>
           <button type="button" onClick={() => setStages(p => [...p, { ...blankStage(p.length + 1), type: p[p.length - 1]?.type ?? '', targets: p[p.length - 1]?.targets ?? '', limit: p[p.length - 1]?.limit ?? '' }])}
             className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-slate-300 hover:text-white border border-slate-600 bg-slate-800 hover:bg-slate-700 px-3 py-1.5 rounded-md transition-colors">

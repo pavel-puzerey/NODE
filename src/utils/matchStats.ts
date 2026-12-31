@@ -142,7 +142,7 @@ export interface TypeStat { type: string; stages: number; targets: number; hits:
 export function byStageType(rows: MatchRow[]): TypeStat[] {
   const map = new Map<string, { label: string; stages: number; targets: number; hits: number; t: number[] }>()
   for (const st of rows.flatMap(r => r.stages)) {
-    const label = (st.type || '').trim()
+    const label = normalizeStageType(st.type)
     if (!label) continue               // only categorized stages are compared
     const key = label.toLowerCase()
     const e = map.get(key) ?? { label, stages: 0, targets: 0, hits: 0, t: [] }
@@ -173,6 +173,14 @@ export function hitsHistogram(rows: MatchRow[]): { hits: number; stages: number 
   const out = Array.from({ length: max + 1 }, (_, h) => ({ hits: h, stages: 0 }))
   st.forEach(s => { out[Math.max(0, Math.round(s.hits || 0))].stages++ })
   return out
+}
+
+/** Mean and median hits per stage across the selection. */
+export function hitsDistribution(rows: MatchRow[]): { mean: number; median: number } | null {
+  const v = rows.flatMap(r => r.stages).map(s => s.hits || 0).sort((a, b) => a - b)
+  if (!v.length) return null
+  const mid = Math.floor(v.length / 2)
+  return { mean: v.reduce((a, b) => a + b, 0) / v.length, median: v.length % 2 ? v[mid] : (v[mid - 1] + v[mid]) / 2 }
 }
 
 export interface TimeStats { count: number; avg: number; median: number; fastest: number; slowest: number; total: number; avgUsedPct: number | null }
@@ -211,7 +219,23 @@ export function fmtTime(sec: number | null): string {
   const m = Math.floor(sec / 60), s = Math.round(sec - m * 60)
   return s === 60 ? `${m + 1}:00` : `${m}:${String(s).padStart(2, '0')}`
 }
-export const STAGE_TYPES = ['Barricade', 'Tank Trap', 'Rock', 'Rooftop', 'Tripod', 'Prone', 'Kneeling', 'Standing / Off-hand', 'Vehicle', 'Mover', 'Positional', 'A-Frame', 'Tires', 'Ladder', 'Skills', 'Unknown', 'Other']
+export const STAGE_TYPES = [
+  'PRS Barricade', 'Skills Stage', 'Tank Trap', 'Cattle Gate', 'Ladder', 'Rooftop', 'Tires', 'Rocks', 'Barrel/Drum', 'Spool',
+  'Concrete Blocks', 'Tree-Type', 'Logs', 'A-Frame', 'Fence Posts', 'Rope/Chain', 'Vehicle', 'Ports/Windows', 'Slots/Narrow Openings',
+  'Tripod', 'Prone', 'Kneeling', 'Standing / Off-hand', 'Mover', 'Positional', 'Unknown', 'Other',
+]
+
+// Older saved results used shorter names; they map onto the current list so they still group together.
+const TYPE_ALIASES: Record<string, string> = {
+  'barricade': 'PRS Barricade', 'skills': 'Skills Stage', 'rock': 'Rocks', 'tire': 'Tires', 'barrel': 'Barrel/Drum', 'drum': 'Barrel/Drum',
+  'tree': 'Tree-Type', 'log': 'Logs', 'window': 'Ports/Windows', 'windows': 'Ports/Windows', 'port': 'Ports/Windows', 'ports': 'Ports/Windows',
+}
+/** Canonical stage type: matches the list case-insensitively and upgrades older names; custom types pass through. */
+export function normalizeStageType(v: string): string {
+  const x = (v || '').trim(); if (!x) return ''
+  const k = x.toLowerCase()
+  return STAGE_TYPES.find(s => s.toLowerCase() === k) ?? TYPE_ALIASES[k] ?? x
+}
 
 // ── Impact Scoring "Shooter Report" import ──────────────────────────────────
 // The parser anchors on the one thing every report shares, the score columns of each stage row
@@ -229,19 +253,14 @@ const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', '
 /** Best-guess stage type from the stage name; blank when unsure. */
 export function guessStageType(name: string): string {
   const n = name.toLowerCase()
-  if (/a-?\s?frame/.test(n)) return 'A-Frame'
-  if (/tank\s?trap/.test(n)) return 'Tank Trap'
-  if (/roof/.test(n)) return 'Rooftop'
-  if (/prone/.test(n)) return 'Prone'
-  if (/tripod/.test(n)) return 'Tripod'
-  if (/barricade/.test(n)) return 'Barricade'
-  if (/\brocks?\b/.test(n)) return 'Rock'
-  if (/\btires?\b/.test(n)) return 'Tires'
-  if (/ladder/.test(n)) return 'Ladder'
-  if (/\bskills?\b/.test(n)) return 'Skills'
-  if (/kneel/.test(n)) return 'Kneeling'
-  if (/vehicle|truck/.test(n)) return 'Vehicle'
-  return ''
+  const rules: [RegExp, string][] = [
+    [/a-?\s?frame/, 'A-Frame'], [/tank\s?trap/, 'Tank Trap'], [/roof/, 'Rooftop'], [/prone/, 'Prone'], [/tripod/, 'Tripod'],
+    [/cattle|gate/, 'Cattle Gate'], [/barricade/, 'PRS Barricade'], [/\brocks?\b/, 'Rocks'], [/\btires?\b/, 'Tires'], [/ladder/, 'Ladder'],
+    [/\bskills?\b/, 'Skills Stage'], [/barrel|\bdrums?\b/, 'Barrel/Drum'], [/spool/, 'Spool'], [/concrete|\bblocks?\b/, 'Concrete Blocks'],
+    [/\btrees?\b/, 'Tree-Type'], [/\blogs?\b/, 'Logs'], [/fence|\bposts?\b/, 'Fence Posts'], [/rope|chain/, 'Rope/Chain'],
+    [/kneel/, 'Kneeling'], [/vehicle|truck/, 'Vehicle'], [/\bports?\b|window/, 'Ports/Windows'], [/slot|narrow|opening/, 'Slots/Narrow Openings'],
+  ]
+  return rules.find(([re]) => re.test(n))?.[1] ?? ''
 }
 
 const squash = (v: string) => v.replace(/[\u00a0\u2000-\u200b\u202f]/g, ' ').replace(/\s+/g, ' ').trim()

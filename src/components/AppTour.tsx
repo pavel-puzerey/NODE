@@ -16,27 +16,27 @@ export function AppTour({ onClose, setActiveTab }: AppTourProps) {
       },
       {
         title: "Navigation",
-        description: "Open the sidebar with the ☰ button in the top-left. Modules are grouped into Equipment, Shooting, Load Development, Maintenance and System. Click the NODE name or Home at the top of the sidebar to return to the front page, which shows an overview of your data and getting-started steps.",
+        description: "Open the sidebar with the ☰ button in the top-left. Modules are grouped into Equipment, Shooting, Load Development, Maintenance and System. Click the NODE name or Home at the top of the sidebar to return to the front page, which shows an overview of your data and getting-started steps. The search box in the header (press / to jump to it) finds modules and your own entries. The sun/moon button switches between dark and light themes, and your choice is saved to your account.",
       },
       {
         tab: "rifles",
         title: "Rifles",
-        description: "Log each rifle with caliber, action, chassis, trigger and trigger weight. Toggle between Bolt Action and Gas-Operated; gas guns add gas system, BCG, buffer and handguard fields. Expand a rifle to manage its barrels: add or replace a barrel, set a barrel-life warning, and enter pre-log rounds. Round counts come from range sessions plus Qty Out entries logged against the rifle in Ammo Inventory.",
+        description: "Log each rifle with caliber, action, chassis, trigger and trigger weight. Toggle between Bolt Action and Gas-Operated; gas guns add gas system, BCG, buffer and handguard fields. Expand a rifle to manage its barrels: add or replace a barrel, set a barrel-life warning, and enter pre-log rounds. Hover over a rifle photo to see a magnified view. Round counts come from range sessions plus Qty Out entries logged against the rifle in Ammo Inventory.",
       },
       {
         tab: "glass",
         title: "Optics",
-        description: "Track rifle scopes, spotting scopes, binoculars, rangefinders, red dots and prism scopes. Upload a reticle photo for any scope, click it to zoom, or use the Change photo link to swap it.",
+        description: "Track rifle scopes, spotting scopes, binoculars, rangefinders, red dots and prism scopes. Cards are sorted alphabetically by type, brand and model. Upload a reticle photo for any scope, click it to zoom, or use the Change photo link to swap it.",
       },
       {
         tab: "accessories",
         title: "Accessories",
-        description: "Record bipods, suppressors, chronographs, tripods, scope rings, weather meters and other support gear. Each type shows relevant fields, such as ballhead for tripods and fill type for shooting bags.",
+        description: "Record bipods, suppressors, chronographs, tripods, scope rings, weather meters and other support gear. Cards are sorted alphabetically by type, brand and model. Each type shows relevant fields, such as ballhead for tripods and fill type for shooting bags.",
       },
       {
         tab: "gear",
         title: "Reloading Gear",
-        description: "Inventory reloading components (bullets, powder, brass, primers) and equipment (press, dies, scale, trimmer, annealer, expander mandrel die). Lot numbers are tracked per item.",
+        description: "Inventory reloading components (bullets, powder, brass, primers) and equipment (press, dies, scale, trimmer, annealer, expander mandrel die). Lot numbers are tracked per item, and cards are sorted alphabetically by type, brand and model.",
       },
       {
         tab: "ammo",
@@ -67,6 +67,11 @@ export function AppTour({ onClose, setActiveTab }: AppTourProps) {
         tab: "calendar",
         title: "Match Calendar",
         description: "Schedule competitions in a monthly calendar. Click any day to add an event and click an event to edit it. The Upcoming panel lists your next matches.",
+      },
+      {
+        tab: "stats",
+        title: "Match Statistics",
+        description: "Turn your results into season statistics. Choose a season (and optionally a rifle) at the top. Use Log Match Results to enter stage scores by hand, or upload an Impact Scoring shooter report PDF and the app fills in the stages, placing and totals for you. Each stage has targets, hits, shots not fired, time and a stage type. Stats include impacts vs. misses, best and worst stage types, stages by number of hits with mean and median, performance across matches, top finishes, stage times, a season overview, and miles traveled including miles per impact. Open any match in the Match Log for a plot of every stage and its stage table. Stages only count in the stage-type charts once they are given a type.",
       },
       {
         tab: "drills",
@@ -101,7 +106,7 @@ export function AppTour({ onClose, setActiveTab }: AppTourProps) {
       {
         tab: "notebook",
         title: "Notebook",
-        description: "One place for general notes, action items, a training schedule, match notes, load development notes, an equipment wish list and range notes. Open action items and your next training date also appear on the front page.",
+        description: "One place for general notes, action items, a training schedule, match notes, load development notes, an equipment wish list and range notes. Use the add button at the top right of the page to create an entry in whichever tab is open. Open action items and your next training date also appear on the front page.",
       },
       {
         tab: "settings",
@@ -110,7 +115,7 @@ export function AppTour({ onClose, setActiveTab }: AppTourProps) {
       },
       {
         title: "You're ready",
-        description: "Start by adding your rifles and gear under Equipment, then build out your load recipes and DOPE cards. The front page keeps a short getting-started list. Use Submit Feedback in the menu to send suggestions to the developer. Happy shooting.",
+        description: "Start by adding your rifles and gear under Equipment, then build out your load recipes and DOPE cards. After a match, log your results under Match Statistics. The front page keeps a short getting-started list. Use Submit Feedback in the menu to send suggestions to the developer. Happy shooting.",
       },
     ];
 
@@ -189,7 +194,7 @@ export function AppTour({ onClose, setActiveTab }: AppTourProps) {
         background: none !important;
       }
       .node-tour-popover .driver-popover-progress-text {
-        color: #4a4a4a !important;
+        color: #94a3b8 !important;
         font-size: 11px !important;
         background: none !important;
       }
@@ -241,7 +246,7 @@ export function AppTour({ onClose, setActiveTab }: AppTourProps) {
       }
       .node-tour-popover button.driver-popover-close-btn {
         background: transparent !important;
-        color: #4a4a4a !important;
+        color: #94a3b8 !important;
         padding: 4px !important;
         position: absolute !important;
         top: 12px !important;
