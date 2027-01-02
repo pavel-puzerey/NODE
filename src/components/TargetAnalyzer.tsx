@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { X, Crosshair, RotateCcw, Ruler, CheckCircle, Info, RefreshCw } from 'lucide-react';
 import { Button } from '../components/ui/button';
+import { useBackClose } from '../utils/backNav';
 
 interface Point { x: number; y: number; }
 
@@ -19,6 +20,7 @@ interface TargetAnalyzerProps {
 type Step = 'scale1' | 'scale2' | 'shots' | 'results';
 
 export function TargetAnalyzer({ imageData, groupId, distance = '', onSave, onClose }: TargetAnalyzerProps) {
+  useBackClose(true, onClose);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
   const [step, setStep] = useState<Step>('scale1');

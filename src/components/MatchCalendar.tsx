@@ -3,10 +3,11 @@ import { Button } from './ui/button';
 import { Input } from './ui/input';
 import { Label } from './ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from './ui/select';
-import { Plus, Trash2, MapPin, Clock, ChevronLeft, ChevronRight, X, Save, Trophy, Target, CalendarClock, ChevronDown, ChevronUp } from 'lucide-react';
+import { Plus, Trash2, MapPin, Clock, ChevronLeft, ChevronRight, X, Save, Trophy, Target } from 'lucide-react';
 import { MatchEvent } from '../types';
 import { generateId } from '../utils/id';
-import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, getDay } from 'date-fns';
+import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isSameDay, addMonths, subMonths, getDay, parse } from 'date-fns';
+import { useBackClose } from '../utils/backNav';
 
 interface MatchCalendarProps {
   matches: MatchEvent[];
@@ -29,21 +30,14 @@ function formatTime(time: string | null | undefined): string {
   return `${h12}:${String(m).padStart(2, '0')} ${ampm}`;
 }
 
-function daysUntil(dateStr: string): number {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(dateStr + 'T12:00:00');
-  return Math.ceil((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
-}
-
 export function MatchCalendar({ matches, setMatches }: MatchCalendarProps) {
   const [currentMonth, setCurrentMonth] = useState(new Date());
   const [modalOpen, setModalOpen] = useState(false);
+  useBackClose(modalOpen, () => setModalOpen(false));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formData, setFormData] = useState<typeof EMPTY_FORM & { reminder: 'none'|'1day'|'1week'|'1month' }>(EMPTY_FORM as any);
   const [hoveredDay, setHoveredDay] = useState<string | null>(null);
   const [expandedYear, setExpandedYear] = useState<string | null>(null);
-  const [upcomingOpen, setUpcomingOpen] = useState(true);
 
   const monthStart = startOfMonth(currentMonth);
   const monthEnd = endOfMonth(currentMonth);
@@ -61,10 +55,6 @@ export function MatchCalendar({ matches, setMatches }: MatchCalendarProps) {
   const today = new Date();
   today.setHours(0, 0, 0, 0);
   const pastMatches = matches.filter(m => new Date(m.date + 'T12:00:00') < today);
-  const upcomingMatches = matches
-    .filter(m => new Date(m.date + 'T12:00:00') >= today)
-    .sort((a, b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-
   const totalShot = pastMatches.length;
   const byYear = pastMatches.reduce((acc: Record<string, number>, m) => {
     const yr = m.date.slice(0, 4);
@@ -167,93 +157,6 @@ export function MatchCalendar({ matches, setMatches }: MatchCalendarProps) {
         >
           <Plus className="w-3.5 h-3.5" />Add Match
         </button>
-      </div>
-
-      {/* ── Upcoming matches ── */}
-      <div className="bg-slate-900 border border-slate-800 rounded-lg overflow-hidden">
-        <button
-          className="w-full flex items-center gap-4 px-4 py-3 hover:bg-slate-800/50 transition-colors"
-          onClick={() => setUpcomingOpen(o => !o)}
-        >
-          <div className="flex items-center gap-2 flex-shrink-0">
-            <CalendarClock className="w-4 h-4 text-amber-500" />
-            <span className="text-xs text-slate-500 uppercase tracking-widest font-semibold">Upcoming</span>
-          </div>
-          <span className="text-2xl font-bold text-white leading-none">{upcomingMatches.length}</span>
-          {upcomingMatches.length > 0 && (
-            <span className="text-xs text-slate-500 ml-auto">
-              Next: <span className="text-amber-400 font-semibold">{upcomingMatches[0].name}</span>
-              <span className="ml-1 text-slate-600">· in {daysUntil(upcomingMatches[0].date)}d</span>
-            </span>
-          )}
-          {upcomingMatches.length === 0 && (
-            <span className="text-xs text-slate-600 ml-2">No upcoming matches scheduled</span>
-          )}
-          <span className="ml-auto flex-shrink-0 text-slate-600">
-            {upcomingOpen ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-          </span>
-        </button>
-
-        {upcomingOpen && upcomingMatches.length > 0 && (
-          <div className="border-t border-slate-800 px-4 pb-4 pt-3 space-y-1.5">
-            {upcomingMatches.map(m => {
-              const days = daysUntil(m.date);
-              const division = (m as any).division;
-              const location = (m as any).location;
-              const eventUrl = (m as any).eventUrl;
-              const isImminent = days <= 7;
-              return (
-                <button
-                  key={m.id}
-                  onClick={() => openEdit(m)}
-                  className="w-full flex items-center justify-between gap-3 px-3 py-2 bg-slate-950 hover:bg-slate-800 border border-slate-800 hover:border-amber-900/40 rounded-md transition-colors text-left"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className="flex flex-col items-center rounded px-1.5 py-0.5 flex-shrink-0 text-center"
-                      style={{ backgroundColor: 'rgba(245,158,11,0.1)', border: '1px solid rgba(245,158,11,0.2)' }}
-                    >
-                      <span className="text-amber-400 text-[9px] font-bold uppercase leading-none">
-                        {format(new Date(m.date + 'T12:00:00'), 'MMM')}
-                      </span>
-                      <span className="text-white text-xs font-bold leading-none mt-0.5">
-                        {format(new Date(m.date + 'T12:00:00'), 'd')}
-                      </span>
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-white truncate">{m.name}</p>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        {location && <span className="text-[10px] text-slate-500 flex items-center gap-0.5"><MapPin className="w-2.5 h-2.5" />{location}</span>}
-                        {division && <span className="text-[10px] text-amber-500/80 font-semibold">{division}</span>}
-                        {!m.isAllDay && m.time && (
-                          <span className="text-[10px] text-slate-500 flex items-center gap-0.5">
-                            <Clock className="w-2.5 h-2.5" />{formatTime(m.time)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="flex-shrink-0 text-right">
-                    <p className={`text-sm font-bold ${isImminent ? 'text-amber-400' : 'text-slate-400'}`}>
-                      {days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${days}d`}
-                    </p>
-                    {eventUrl && (
-                      <a
-                        href={eventUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={e => e.stopPropagation()}
-                        className="text-[10px] text-amber-600 hover:text-amber-400 transition-colors"
-                      >
-                        Register ↗
-                      </a>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-        )}
       </div>
 
       {/* ── Matches shot tally + year drill-down ── */}

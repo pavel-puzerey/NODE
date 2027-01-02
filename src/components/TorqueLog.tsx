@@ -5,9 +5,23 @@ import { Label } from '../components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
 import { Plus, Trash2, Edit, Save, X, Gauge, Printer } from 'lucide-react';
 import { Rifle } from '../types';
-import { useTorqueSpecs, TorqueSpec } from '../hooks/useSupabaseData';
+import { CloseButton } from './ui/CloseButton';
 
 type TorqueUnit = 'in-lbs' | 'ft-lbs' | 'Nm';
+
+interface TorqueSpec {
+  id: string;
+  component: string;
+  location: string;
+  torqueValue: string;
+  unit: TorqueUnit;
+  notes: string;
+}
+
+interface TorqueCard {
+  rifleId: string;
+  specs: TorqueSpec[];
+}
 
 const COMPONENT_PRESETS = [
   'Scope Ring Front',
@@ -28,13 +42,8 @@ interface TorqueLogProps {
   rifles: Rifle[];
 }
 
-// Fixed column widths shared by the header row and every data row so they always line up.
-// (Rows were using `auto` columns, which size to each row's own content and drift apart.)
-const TORQUE_COLS = 'minmax(0,1.2fr) minmax(0,1fr) 96px minmax(0,1.2fr) 56px';
-
 export function TorqueLog({ rifles }: TorqueLogProps) {
-  const [allSpecs, setAllSpecs] = useTorqueSpecs();
-
+  const [cards, setCards] = useState<TorqueCard[]>([]);
   const [selectedRifleId, setSelectedRifleId] = useState('');
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -49,7 +58,8 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
   const [printMode, setPrintMode] = useState(false);
 
   const selectedRifle = rifles.find(r => r.id === selectedRifleId);
-  const specs = allSpecs.filter(s => s.rifleId === selectedRifleId);
+  const currentCard = cards.find(c => c.rifleId === selectedRifleId);
+  const specs = currentCard?.specs || [];
 
   const togglePrintSelect = (id: string) => {
     setSelectedForPrint(prev => {
@@ -174,32 +184,27 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
 
   const handleSave = () => {
     const name = getComponentName();
-    if (!name || !formTorque || !selectedRifleId) return;
-
-    const now = new Date().toISOString();
-
-    if (editingId) {
-      // Update existing spec in place
-      setAllSpecs(prev => prev.map(s =>
-        s.id === editingId
-          ? { ...s, component: name, location: formLocation, torqueValue: formTorque, unit: formUnit, notes: formNotes }
-          : s
-      ));
-    } else {
-      // Add new spec
-      const spec: TorqueSpec = {
-        id: Date.now().toString(),
-        userId: '', // filled in by hook from auth context
-        rifleId: selectedRifleId,
-        component: name,
-        location: formLocation,
-        torqueValue: formTorque,
-        unit: formUnit,
-        notes: formNotes,
-        createdAt: now,
-      };
-      setAllSpecs(prev => [spec, ...prev]);
-    }
+    if (!name || !formTorque) return;
+    const spec: TorqueSpec = {
+      id: editingId || Date.now().toString(),
+      component: name,
+      location: formLocation,
+      torqueValue: formTorque,
+      unit: formUnit,
+      notes: formNotes,
+    };
+    setCards(prev => {
+      const existing = prev.find(c => c.rifleId === selectedRifleId);
+      if (existing) {
+        return prev.map(c => c.rifleId !== selectedRifleId ? c : {
+          ...c,
+          specs: editingId
+            ? c.specs.map(s => s.id === editingId ? spec : s)
+            : [...c.specs, spec],
+        });
+      }
+      return [...prev, { rifleId: selectedRifleId, specs: [spec] }];
+    });
     resetForm();
   };
 
@@ -217,7 +222,9 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
 
   const handleDelete = (id: string) => {
     if (!confirm('Delete this torque spec?')) return;
-    setAllSpecs(prev => prev.filter(s => s.id !== id));
+    setCards(prev => prev.map(c => c.rifleId !== selectedRifleId ? c : {
+      ...c, specs: c.specs.filter(s => s.id !== id),
+    }));
   };
 
   return (
@@ -243,14 +250,21 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
             </SelectContent>
           </Select>
         </div>
-        {selectedRifleId && !isAdding && specs.length > 0 && (
-          <Button
-            onClick={() => { setPrintMode(p => !p); setSelectedForPrint(new Set()); }}
-            variant="outline"
-            className="border-slate-600 text-slate-400 hover:text-white hover:bg-slate-800"
-          >
-            <Printer className="w-4 h-4 mr-2" />{printMode ? 'Cancel' : 'Print Card'}
-          </Button>
+        {selectedRifleId && !isAdding && (
+          <div className="flex items-center gap-2">
+            <Button onClick={() => setIsAdding(true)} className="bg-amber-600 hover:bg-amber-700 text-white">
+              <Plus className="w-4 h-4 mr-2" />Add Spec
+            </Button>
+            {specs.length > 0 && (
+              <Button
+                onClick={() => { setPrintMode(p => !p); setSelectedForPrint(new Set()); }}
+                variant="outline"
+                className="border-slate-600 text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <Printer className="w-4 h-4 mr-2" />{printMode ? 'Cancel' : 'Print Card'}
+              </Button>
+            )}
+          </div>
         )}
       </div>
 
@@ -261,19 +275,10 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
         </div>
       )}
 
-      {selectedRifleId && !isAdding && specs.length === 0 && (
-        <button
-          onClick={() => setIsAdding(true)}
-          className="w-full text-center py-16 border-2 border-dashed border-slate-800 rounded-lg hover:border-slate-600 hover:bg-slate-900/40 transition-colors group"
-        >
-          <Plus className="w-8 h-8 mx-auto mb-3 text-slate-700 group-hover:text-slate-500 transition-colors" />
-          <p className="text-slate-500 text-sm group-hover:text-slate-400 transition-colors">Add a torque spec</p>
-        </button>
-      )}
-
       {selectedRifleId && isAdding && (
-        <div className="p-4 bg-slate-900 border border-slate-700 rounded-md space-y-4">
-          <h3 className="text-sm font-semibold text-white">{editingId ? 'Edit Spec' : 'New Torque Spec'}</h3>
+        <div className="relative p-4 bg-slate-900 border border-slate-700 rounded-md space-y-4">
+          <CloseButton onClick={resetForm} label="Close form" />
+          <h3 className="text-sm font-semibold text-white pr-8">{editingId ? 'Edit Spec' : 'New Torque Spec'}</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div className="space-y-2">
               <Label className="text-slate-400 text-xs">Component</Label>
@@ -321,9 +326,7 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
             <Button onClick={handleSave} className="bg-amber-600 hover:bg-amber-700 text-white">
               <Save className="w-4 h-4 mr-2" />{editingId ? 'Update' : 'Save'}
             </Button>
-            <Button onClick={resetForm} variant="outline" className="border-slate-600 text-slate-400 hover:text-white hover:bg-slate-800">
-              <X className="w-4 h-4 mr-2" />Cancel
-            </Button>
+            <Button onClick={resetForm} variant="outline" className="border-slate-600 text-slate-400 hover:text-white hover:bg-slate-800">Cancel</Button>
           </div>
         </div>
       )}
@@ -352,7 +355,7 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
 
           {/* Column headers */}
           {specs.length > 0 && (
-            <div className="grid gap-2 px-3 pb-1 border-b border-slate-800" style={{ gridTemplateColumns: printMode ? `24px ${TORQUE_COLS}` : TORQUE_COLS }}>
+            <div className="grid gap-2 px-3 pb-1 border-b border-slate-800" style={{ gridTemplateColumns: printMode ? '24px 1fr 1fr auto 1fr auto' : '1fr 1fr auto 1fr auto' }}>
               {printMode && <div />}
               <div className="text-xs text-slate-600 uppercase tracking-widest">Component</div>
               <div className="text-xs text-slate-600 uppercase tracking-widest">Location</div>
@@ -362,20 +365,20 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
             </div>
           )}
 
-          {specs.length > 0 && (
+          {specs.length === 0 ? (
+            <div className="text-center py-12 border-2 border-dashed border-slate-800 rounded-lg">
+              <p className="text-slate-500 text-sm">No torque specs yet for this rifle</p>
+            </div>
+          ) : (
             specs.map(spec => (
               <div
                 key={spec.id}
                 className={`grid gap-2 items-center px-3 py-2 rounded-md transition-colors ${
                   printMode && selectedForPrint.has(spec.id)
-                    ? 'bg-amber-900/10'
+                    ? 'bg-amber-900/10 border border-amber-900/30'
                     : 'hover:bg-slate-900'
                 }`}
-                style={{
-                  gridTemplateColumns: printMode ? `24px ${TORQUE_COLS}` : TORQUE_COLS,
-                  // selection outline drawn inside the box so it never changes the row's size
-                  boxShadow: printMode && selectedForPrint.has(spec.id) ? 'inset 0 0 0 1px rgba(120,53,15,0.45)' : undefined,
-                }}
+                style={{ gridTemplateColumns: printMode ? '24px 1fr 1fr auto 1fr auto' : '1fr 1fr auto 1fr auto' }}
               >
                 {printMode && (
                   <input
@@ -386,10 +389,10 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
                   />
                 )}
                 <div>
-                  <span className="text-sm text-white truncate block" title={spec.component}>{spec.component}</span>
+                  <span className="text-sm text-white">{spec.component}</span>
                 </div>
                 <div>
-                  <span className="text-xs text-slate-400 truncate block" title={spec.location}>{spec.location || '—'}</span>
+                  <span className="text-xs text-slate-400">{spec.location || '—'}</span>
                 </div>
                 <div>
                   <span className="text-sm font-mono font-bold" style={{ color: '#f59e0b' }}>
@@ -397,7 +400,7 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
                   </span>
                 </div>
                 <div>
-                  <span className="text-xs text-slate-500 truncate block" title={spec.notes}>{spec.notes || '—'}</span>
+                  <span className="text-xs text-slate-500 truncate block">{spec.notes || '—'}</span>
                 </div>
                 <div className="flex justify-end gap-1">
                   <button onClick={() => startEdit(spec)} className="p-1 text-slate-600 hover:text-amber-400 transition-colors">
@@ -409,16 +412,6 @@ export function TorqueLog({ rifles }: TorqueLogProps) {
                 </div>
               </div>
             ))
-          )}
-
-          {/* Clickable add-row at bottom of list */}
-          {specs.length > 0 && !printMode && (
-            <button
-              onClick={() => setIsAdding(true)}
-              className="w-full flex items-center justify-center gap-2 py-2 mt-1 rounded-md border border-dashed border-slate-800 text-slate-700 hover:border-slate-600 hover:text-slate-500 hover:bg-slate-900/40 transition-colors text-xs"
-            >
-              <Plus className="w-3.5 h-3.5" /> Add spec
-            </button>
           )}
         </div>
       )}

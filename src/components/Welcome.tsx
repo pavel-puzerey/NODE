@@ -75,7 +75,13 @@ export function Welcome({ setActiveTab, navGroups, onTour, rifles, loads, sessio
     <div className="space-y-8">
       {/* What is NODE */}
       <section className="space-y-2">
-        <h1 className="text-2xl font-bold text-white">Welcome to NODE</h1>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="text-2xl font-bold text-white">Welcome to NODE</h1>
+          <button onClick={onTour}
+            className="flex-shrink-0 text-[10px] font-bold text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 hover:border-amber-500/40 px-3 py-1.5 rounded tracking-widest uppercase transition-all">
+            Tour
+          </button>
+        </div>
         <p className="text-sm text-slate-300 leading-relaxed">
           NODE (Notes on Data &amp; Equipment) is a suite of equipment and data tracking tools for precision rifle shooters. It keeps your rifles, optics, ammo, load recipes, range sessions, DOPE, drills and notes together, and it saves your data to your account so it is there on every device.
         </p>

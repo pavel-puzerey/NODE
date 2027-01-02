@@ -13,6 +13,7 @@ import { TargetAnalyzer } from './TargetAnalyzer';
 import { format } from 'date-fns';
 import { useToast } from './ui/toast';
 import { EmptyState } from './ui/EmptyState';
+import { CloseButton } from './ui/CloseButton';
 
 // ─── Session types ────────────────────────────────────────────────────────────
 type SessionType = 'groups' | 'stage' | 'zero' | 'dope';
@@ -883,9 +884,10 @@ export function RangeSessionLogger({ sessions, setSessions, rifles, loads, ammo 
             <div className="space-y-4 max-w-2xl">
 
               {/* ── Session type selector ── */}
-              <Card className="bg-slate-900 border-slate-800 card-tactical">
+              <Card className="relative bg-slate-900 border-slate-800 card-tactical">
+                <CloseButton onClick={cancelForm} label="Close session form" />
                 <CardHeader className="pb-3">
-                  <CardTitle className="text-white text-base">Session Type</CardTitle>
+                  <CardTitle className="text-white text-base pr-8">Session Type</CardTitle>
                 </CardHeader>
                 <CardContent>
                   <div className="grid grid-cols-2 gap-2">

@@ -1,11 +1,13 @@
 import './fonts.css';
 import './polish.css';
 import './theme-light.css';
-import { useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { ToastProvider, useToast } from './components/ui/toast';
 import { supabase } from './lib/supabase';
 import { useAuth } from './contexts/AuthContext';
 import { AuthScreen } from './components/auth/AuthScreen';
+import { SetNewPassword } from './components/auth/SetNewPassword';
+import { consumePop, useBackClose } from './utils/backNav';
 import { ProfileMenu } from './components/auth/ProfileMenu';
 import { RifleManager } from './components/RifleManager';
 import { LoadDevelopment } from './components/LoadDevelopment';
@@ -69,6 +71,11 @@ function ExtraSearchData({ onLoad }: { onLoad: (d: Partial<SearchData>) => void 
   return null;
 }
 
+const tabFromHash = (): string => {
+  const h = window.location.hash.replace(/^#\/?/, '');
+  return /^[a-z][a-z-]*$/.test(h) && h !== 'feedback' ? h : '';
+};
+
 // ── Inner app — only renders when user is confirmed logged in ─────────────────
 function AppInner() {
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -83,8 +90,37 @@ function AppInner() {
     try { return localStorage.getItem('node-theme') !== 'light'; } catch { return true; }
   });
 
-  // Always start on the front page (Welcome) after login or when opening the site
-  const [activeTab, setActiveTab] = useState<string>('');
+  // The module that is open. It lives in the address (#rifles, #loads, ...) and in the browser history, so the Back
+  // button and the phone's back gesture move between modules, and a reload keeps you where you were.
+  const [activeTab, setActiveTabState] = useState<string>(() => tabFromHash());
+  const activeTabRef = useRef(activeTab);
+  activeTabRef.current = activeTab;
+  const tourOpenRef = useRef(false);
+  const setActiveTab = useCallback((tab: string) => {
+    if (tab === activeTabRef.current) return;
+    const url = tab ? `#${tab}` : `${window.location.pathname}${window.location.search}`;
+    try {
+      // The tour steps through modules itself, so it replaces the current step instead of adding 20 of them.
+      // Likewise when a pop-up (the menu) is still open: its step becomes the new module rather than leaving a dead step behind.
+      if (tourOpenRef.current || window.history.state?.overlay) window.history.replaceState({ tab }, '', url);
+      else window.history.pushState({ tab }, '', url);
+    } catch { /* history unavailable */ }
+    activeTabRef.current = tab;
+    setActiveTabState(tab);
+  }, []);
+  tourOpenRef.current = tourOpen;
+  useEffect(() => {
+    try { window.history.replaceState({ ...(window.history.state || {}), tab: activeTabRef.current }, ''); } catch { /* ignore */ }
+    const onPop = (e: PopStateEvent) => {
+      if (consumePop()) return;                       // Back closed a pop-up
+      const t = e.state && typeof e.state.tab === 'string' ? e.state.tab : tabFromHash();
+      activeTabRef.current = t;
+      setActiveTabState(t);
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, []);
+  useBackClose(sidebarOpen, () => setSidebarOpen(false));
   const [settings, setSettings]   = useLocalStorage<UserSettings>('precision-settings', {
     theme: 'slate', userName: 'Shooter', userAvatar: null,
     userProfilePicture: null, email: '', password: '', shootingClass: '', memberships: [],
@@ -162,6 +198,9 @@ function AppInner() {
   ];
 
   const allItems = navGroups.flatMap(g => g.items);
+  useEffect(() => {
+    if (activeTab && !allItems.some(i => i.id === activeTab && i.id !== 'feedback')) setActiveTabState('');
+  }, [activeTab]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const searchSources = useMemo(() => buildSearchSources({
     rifles, glass, accessories, gear, loads, ammo, sessions, matches, ...extraData,
@@ -299,8 +338,16 @@ function AppInner() {
             {/* Right: active section label + profile */}
             <div className="flex items-center gap-3">
               {activeLabel && (
-                <span className="text-[11px] tracking-[0.18em] uppercase text-slate-500 font-medium">
+                <span className="inline-flex items-center gap-1 text-[11px] tracking-[0.18em] uppercase text-slate-500 font-medium">
                   {activeLabel}
+                  <button
+                    onClick={() => setActiveTab('')}
+                    aria-label={`Close ${activeLabel} and go to the front page`}
+                    title="Close and go to the front page"
+                    className="p-1 -mr-1 rounded-md text-slate-500 hover:text-slate-100 hover:bg-white/[0.08] transition-colors"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
                 </span>
               )}
               <div className="w-px h-5 bg-white/[0.08] hidden sm:block" />
@@ -377,7 +424,7 @@ function AppInner() {
         {activeTab === 'gear'        && <ReloadingGear gear={gear} setGear={setGear} />}
         {activeTab === 'ammo'        && <AmmoInventory loads={loads} ammo={ammo} setAmmo={setAmmo} sessions={sessions} rifles={rifles} />}
         {activeTab === 'torque'      && <TorqueLog rifles={rifles} />}
-        {activeTab === 'loads'       && <LoadDevelopment loads={loads} setLoads={setLoads} />}
+        {activeTab === 'loads'       && <LoadDevelopment loads={loads} setLoads={setLoads} gear={gear} />}
         {activeTab === 'dope'        && <Dope rifles={rifles} />}
         {activeTab === 'range'       && <RangeSessionLogger sessions={sessions} setSessions={setSessions} rifles={rifles} loads={loads} ammo={ammo} setAmmo={setAmmo} />}
         {activeTab === 'calendar'    && <MatchCalendar matches={matches} setMatches={setMatches} />}
@@ -419,8 +466,16 @@ function AppInner() {
 }
 
 // ── Outer shell — handles auth state ─────────────────────────────────────────
+// A password-reset email link opens the site with type=recovery in the address. Read it before supabase-js tidies the URL.
+const OPENED_FROM_RESET_LINK = typeof window !== 'undefined' && /type=recovery/.test(`${window.location.hash}${window.location.search}`);
+
 function App() {
   const { user, loading } = useAuth();
+  const [recovering, setRecovering] = useState(OPENED_FROM_RESET_LINK);
+  useEffect(() => {
+    const { data } = supabase.auth.onAuthStateChange((event: string) => { if (event === 'PASSWORD_RECOVERY') setRecovering(true); });
+    return () => data?.subscription?.unsubscribe();
+  }, []);
 
   if (loading) {
     return (
@@ -435,6 +490,12 @@ function App() {
         </div>
       </div>
     );
+  }
+
+  if (recovering && user) {
+    document.body.style.backgroundColor = '#0a0a0a';
+    document.body.style.color = '#C9A84C';
+    return <SetNewPassword email={user.email} onDone={() => { setRecovering(false); try { window.history.replaceState(null, '', window.location.pathname); } catch { /* ignore */ } }} />;
   }
 
   if (!user) {

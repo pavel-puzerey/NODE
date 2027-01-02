@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
+import { useBackClose } from '../../utils/backNav';
 
 interface ModalProps {
   title: string;
@@ -16,6 +17,7 @@ export function Modal({ title, subtitle, onClose, children, footer, maxWidth = '
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useBackClose(dismissible, () => closeRef.current());
 
   useEffect(() => {
     const prev = document.body.style.overflow;

@@ -5,6 +5,7 @@ import { Label } from '../components/ui/label';
 import { Button } from '../components/ui/button';
 import { Plus, Trash2, ChevronDown, ChevronUp, Target, Download } from 'lucide-react';
 import { generateId } from '../utils/id';
+import { CloseButton } from './ui/CloseButton';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -494,9 +495,10 @@ export function BrassLabeler() {
 
       {/* ── Add / Edit Form ── */}
       {isAdding && (
-        <Card className="bg-slate-900 border-slate-800 card-tactical">
+        <Card className="relative bg-slate-900 border-slate-800 card-tactical">
+          <CloseButton onClick={resetForm} label="Close form" />
           <CardHeader className="pb-3">
-            <CardTitle className="text-white text-base">{editingId ? 'Edit Scheme' : 'New Labeling Scheme'}</CardTitle>
+            <CardTitle className="text-white text-base pr-8">{editingId ? 'Edit Scheme' : 'New Labeling Scheme'}</CardTitle>
           </CardHeader>
           <CardContent className="space-y-6">
             {/* Basic info */}

@@ -1,6 +1,8 @@
 import { supabase } from '../lib/supabase';
 import { useState, useEffect } from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
+import { AutoInput } from './ui/AutoInput';
+import { OPTICS } from '../data/autofill';
 import { Input } from '../components/ui/input';
 import { Label } from '../components/ui/label';
 import { Button } from '../components/ui/button';
@@ -9,6 +11,8 @@ import { Plus, Trash2, ChevronDown, ChevronUp, Search, Glasses, Crosshair, Eye, 
 import { Glass } from '../types';
 import { generateId } from '../utils/id';
 import { RowHeader, Cell } from './ui/RowGrid';
+import { useBackClose } from '../utils/backNav';
+import { CloseButton } from './ui/CloseButton';
 
 const OPT_COLS = '168px minmax(0,1.5fr) minmax(0,1fr) 112px';
 
@@ -44,6 +48,7 @@ export function GlassManager({ glass, setGlass }: GlassManagerProps) {
   const [isAdding,     setIsAdding]     = useState(false);
   const [editingId,    setEditingId]    = useState<string | null>(null);
   const [zoomedImage,  setZoomedImage]  = useState<string | null>(null);
+  useBackClose(!!zoomedImage, () => setZoomedImage(null));
   const [reticleUrls,  setReticleUrls]  = useState<Record<string, string>>({});
   const [uploading,    setUploading]    = useState<string | null>(null); // glassId being uploaded
 
@@ -96,10 +101,6 @@ export function GlassManager({ glass, setGlass }: GlassManagerProps) {
     'red-dot':       'Red Dot',
     'prism-scope':   'Prism Scope',
   }[t] ?? 'Glass');
-
-  // Alphabetical by type label, then brand and model (display order only)
-  const sortedGlass = [...glass].sort((a, b) =>
-    `${getTypeLabel(a.type)} ${a.brand} ${a.model}`.localeCompare(`${getTypeLabel(b.type)} ${b.brand} ${b.model}`, undefined, { sensitivity: 'base', numeric: true }));
 
   // ── Change reticle photo directly from expanded view ─────────────────────
   const handleInlineReticleChange = async (itemId: string, file: File) => {
@@ -223,8 +224,9 @@ export function GlassManager({ glass, setGlass }: GlassManagerProps) {
 
       {/* ── Add / Edit form ───────────────────────────────────────────── */}
       {isAdding && (
-        <div className="rounded-lg border p-5 space-y-4" style={{ backgroundColor: '#111110', borderColor: '#2a2520' }}>
-          <p className="text-xs font-bold tracking-widest uppercase" style={{ color: '#C9A84C' }}>
+        <div className="relative rounded-lg border p-5 space-y-4" style={{ backgroundColor: '#111110', borderColor: '#2a2520' }}>
+          <CloseButton onClick={resetForm} label="Close form" />
+          <p className="text-xs font-bold tracking-widest uppercase pr-8" style={{ color: '#C9A84C' }}>
             {editingId ? 'Edit Optic' : 'Add New Glass'}
           </p>
 
@@ -245,12 +247,22 @@ export function GlassManager({ glass, setGlass }: GlassManagerProps) {
             </div>
             <div className="space-y-1.5">
               <Label className={LABEL_CLS}>Brand</Label>
-              <Input value={brand} onChange={e => setBrand(e.target.value)} className={INPUT_CLS}
+              <AutoInput value={brand} onChange={setBrand} options={(OPTICS[type] || []).map(o => o.brand)} className={INPUT_CLS}
                 placeholder={({'rifle-scope':'Vortex','spotting-scope':'Swarovski','binoculars':'Leica','rangefinder':'Leica','red-dot':'Aimpoint','prism-scope':'Trijicon'} as Record<string,string>)[type] || 'Brand'} />
             </div>
             <div className="space-y-1.5">
               <Label className={LABEL_CLS}>Model</Label>
-              <Input value={model} onChange={e => setModel(e.target.value)} className={INPUT_CLS}
+              <AutoInput value={model} onChange={setModel} className={INPUT_CLS}
+                options={(() => { const list = OPTICS[type] || []; const b = list.find(o => o.brand.toLowerCase() === brand.trim().toLowerCase()); return (b ? b.models : list.flatMap(o => o.models)).map(m => m.name); })()}
+                onPick={(name) => {
+                  const list = OPTICS[type] || [];
+                  const b = list.find(o => o.brand.toLowerCase() === brand.trim().toLowerCase());
+                  const hit = (b ? b.models : list.flatMap(o => o.models)).find(m => m.name === name);
+                  const owner = b || list.find(o => o.models.some(m => m.name === name));
+                  if (owner && !brand.trim()) setBrand(owner.brand);
+                  if (hit?.mag && !magnification.trim()) setMagnification(hit.mag);
+                  if (hit?.reticle && !reticle.trim()) setReticle(hit.reticle);
+                }}
                 placeholder={({'rifle-scope':'PST Gen II 5-25x50','spotting-scope':'ATX 85','binoculars':'Noctivid 10x42','rangefinder':'Rangemaster CRF 3500.COM','red-dot':'CompM5','prism-scope':'ACOG 4x32'} as Record<string,string>)[type] || 'Model'} />
             </div>
           </div>
@@ -382,7 +394,7 @@ export function GlassManager({ glass, setGlass }: GlassManagerProps) {
         ) : (
           <>
           <RowHeader cols={OPT_COLS} labels={['Type', 'Item', 'Magnification', '']} />
-          {sortedGlass.map((item) => (
+          {glass.map((item) => (
             <div key={item.id}>
               {/* Row button */}
               <button

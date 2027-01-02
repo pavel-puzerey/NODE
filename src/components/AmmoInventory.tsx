@@ -8,6 +8,7 @@ import { Load, RangeSession, Rifle } from '../types';
 import { useAmmoSettings } from '../hooks/useAmmoSettings';
 import { PageHeader } from './ui/PageHeader';
 import { EmptyState } from './ui/EmptyState';
+import { CloseButton } from './ui/CloseButton';
 
 export type AmmoType = 'factory' | 'handload';
 
@@ -526,8 +527,9 @@ export function AmmoInventory({ loads, ammo, setAmmo, sessions = [], rifles = []
 
       {/* ── Add / Edit form ──────────────────────────────────────────────────── */}
       {isAdding && (
-        <div id="ammo-form-top" className="p-4 bg-slate-900 border border-slate-700 rounded-md space-y-4">
-          <div className="flex items-center justify-between">
+        <div id="ammo-form-top" className="relative p-4 bg-slate-900 border border-slate-700 rounded-md space-y-4">
+          <CloseButton onClick={resetForm} label="Close form" />
+          <div className="flex items-center justify-between pr-8">
             <h3 className="text-sm font-semibold text-white">{editingId ? 'Edit' : 'New'} {activeTab === 'factory' ? 'Factory Ammo' : 'Handload Batch'}</h3>
             {!editingId && (
               <div className="flex gap-1 bg-slate-800 rounded p-0.5">

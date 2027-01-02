@@ -7,6 +7,7 @@ import { Plus, Trash2, Save, Edit } from 'lucide-react';
 import { Accessory } from '../types';
 import { generateId } from '../utils/id';
 import { RowHeader } from './ui/RowGrid';
+import { CloseButton } from './ui/CloseButton';
 
 const ACC_COLS = '176px minmax(0,1.6fr) minmax(0,1.7fr) 72px';
 
@@ -69,8 +70,9 @@ function AccessoryForm({ formData, setFormData, onSave, onCancel, isEditing, all
   };
 
   return (
-    <div className="p-4 bg-slate-900 border border-amber-900/40 rounded-md space-y-4">
-      <h3 className="text-sm font-semibold text-white">{isEditing ? 'Edit Accessory' : 'Add New Accessory'}</h3>
+    <div className="relative p-4 bg-slate-900 border border-amber-900/40 rounded-md space-y-4">
+      <CloseButton onClick={onCancel} label="Close form" />
+      <h3 className="text-sm font-semibold text-white pr-8">{isEditing ? 'Edit Accessory' : 'Add New Accessory'}</h3>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label className="text-slate-300">Accessory Type</Label>
@@ -250,10 +252,6 @@ export function Accessories({ accessories, setAccessories }: AccessoriesProps) {
     setEditingId(null);
   };
 
-  // Alphabetical by type, then brand and model (display order only)
-  const sortedAccessories = [...accessories].sort((a, b) =>
-    `${a.accessoryType} ${a.brand} ${a.model}`.localeCompare(`${b.accessoryType} ${b.brand} ${b.model}`, undefined, { sensitivity: 'base', numeric: true }));
-
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -279,7 +277,7 @@ export function Accessories({ accessories, setAccessories }: AccessoriesProps) {
 
       <div className="space-y-2">
         {accessories.length > 0 && <RowHeader cols={ACC_COLS} labels={['Type', 'Item', 'Details', '']} />}
-        {sortedAccessories.map((item) => (
+        {accessories.map((item) => (
           <div key={item.id}>
             {editingId === item.id ? (
               <AccessoryForm

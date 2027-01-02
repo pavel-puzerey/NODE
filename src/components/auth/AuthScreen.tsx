@@ -5,6 +5,8 @@ import { Input } from '../ui/input'
 import { Label } from '../ui/label'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card'
 import { Eye, EyeOff, Loader2 } from 'lucide-react'
+import { PasswordChecklist } from './PasswordChecklist'
+import { emailError, emailSuggestion, normalizeEmail, passwordError } from '../../utils/validation'
 
 type Mode = 'login' | 'signup' | 'forgot'
 
@@ -17,10 +19,21 @@ export function AuthScreen() {
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState<{ text: string; type: 'error' | 'success' } | null>(null)
 
+  const [confirm, setConfirm] = useState('')
+  const [touched, setTouched] = useState<{ email?: boolean; password?: boolean; confirm?: boolean }>({})
+
+  const emailErr = emailError(email)
+  const suggestion = mode === 'signup' ? emailSuggestion(email) : null
+  const pwErr = mode === 'signup' ? passwordError(password, { email, name: username }) : (password ? null : 'Enter your password.')
+  const confirmErr = mode === 'signup' && password !== confirm ? 'The two passwords do not match.' : null
+  const showEmailErr = (touched.email || message?.type === 'error') && emailErr
+  const showPwErr = touched.password && pwErr && mode === 'login'
+  const showConfirmErr = touched.confirm && confirmErr
+
   const handleLogin = async () => {
     setLoading(true)
     setMessage(null)
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
+    const { error } = await supabase.auth.signInWithPassword({ email: normalizeEmail(email), password })
     if (error) setMessage({ text: error.message, type: 'error' })
     setLoading(false)
   }
@@ -30,14 +43,20 @@ export function AuthScreen() {
       setMessage({ text: 'Please enter a display name.', type: 'error' })
       return
     }
+    if (pwErr) { setMessage({ text: pwErr, type: 'error' }); return }
+    if (confirmErr) { setMessage({ text: confirmErr, type: 'error' }); return }
     setLoading(true)
     setMessage(null)
-    const { data, error } = await supabase.auth.signUp({ email, password })
+    const { data, error } = await supabase.auth.signUp({ email: normalizeEmail(email), password })
     if (error) {
       setMessage({ text: error.message, type: 'error' })
+    } else if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      // Supabase returns a user with no identities when the address is already registered
+      setMessage({ text: 'An account with this email already exists. Sign in, or use "Forgot password?" to reset it.', type: 'error' })
     } else if (data.user) {
-      await supabase.from('profiles').update({ username }).eq('id', data.user.id)
-      setMessage({ text: 'Account created! Check your email to confirm, then log in.', type: 'success' })
+      await supabase.from('profiles').update({ username: username.trim() }).eq('id', data.user.id)
+      setMessage({ text: 'Account created! Check your email to confirm your address, then sign in.', type: 'success' })
+      setPassword(''); setConfirm(''); setTouched({})
       setMode('login')
     }
     setLoading(false)
@@ -46,19 +65,26 @@ export function AuthScreen() {
   const handleForgot = async () => {
     setLoading(true)
     setMessage(null)
-    const { error } = await supabase.auth.resetPasswordForEmail(email, {
-      redirectTo: `${window.location.origin}/reset-password`,
+    const { error } = await supabase.auth.resetPasswordForEmail(normalizeEmail(email), {
+      redirectTo: window.location.origin,
     })
     if (error) setMessage({ text: error.message, type: 'error' })
-    else setMessage({ text: 'Password reset email sent. Check your inbox.', type: 'success' })
+    else setMessage({ text: 'If that address has an account, a reset email is on its way. Check your inbox.', type: 'success' })
     setLoading(false)
   }
 
-  const handleSubmit = () => {
-    if (mode === 'login') handleLogin()
-    else if (mode === 'signup') handleSignup()
+  const handleSubmit = (e?: React.FormEvent) => {
+    e?.preventDefault()
+    setTouched({ email: true, password: true, confirm: true })
+    if (emailErr) { setMessage({ text: emailErr, type: 'error' }); return }
+    if (mode === 'login') {
+      if (pwErr) { setMessage({ text: pwErr, type: 'error' }); return }
+      handleLogin()
+    } else if (mode === 'signup') handleSignup()
     else handleForgot()
   }
+
+  const switchMode = (m: Mode) => { setMode(m); setMessage(null); setTouched({}); setConfirm('') }
 
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-10">
@@ -99,7 +125,8 @@ export function AuthScreen() {
                'Enter your email to receive a reset link'}
             </CardDescription>
           </CardHeader>
-          <CardContent className="space-y-4">
+          <CardContent>
+            <form onSubmit={handleSubmit} noValidate className="space-y-4">
             {mode === 'signup' && (
               <div className="space-y-2">
                 <Label htmlFor="auth-name" className="text-slate-300">Display Name</Label>
@@ -120,12 +147,23 @@ export function AuthScreen() {
                 id="auth-email"
                 type="email"
                 value={email}
-                onChange={e => setEmail(e.target.value)}
+                onChange={e => { setEmail(e.target.value); if (message?.type === 'error') setMessage(null) }}
+                onBlur={() => setTouched(t => ({ ...t, email: true }))}
                 className="bg-slate-950 border-slate-700 text-white"
                 placeholder="you@example.com"
                 autoComplete="email"
-                onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+                inputMode="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                aria-invalid={!!showEmailErr}
+                aria-describedby={showEmailErr ? 'auth-email-err' : undefined}
               />
+              {showEmailErr && <p id="auth-email-err" className="text-xs text-red-400">{emailErr}</p>}
+              {!showEmailErr && suggestion && (
+                <p className="text-xs text-amber-400">
+                  Did you mean <button type="button" className="underline" onClick={() => setEmail(suggestion)}>{suggestion}</button>?
+                </p>
+              )}
             </div>
 
             {mode !== 'forgot' && (
@@ -136,11 +174,12 @@ export function AuthScreen() {
                     id="auth-password"
                     type={showPassword ? 'text' : 'password'}
                     value={password}
-                    onChange={e => setPassword(e.target.value)}
+                    onChange={e => { setPassword(e.target.value); if (message?.type === 'error') setMessage(null) }}
+                    onBlur={() => setTouched(t => ({ ...t, password: true }))}
                     className="bg-slate-950 border-slate-700 text-white pr-10"
                     placeholder="••••••••"
                     autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                    onKeyDown={e => e.key === 'Enter' && handleSubmit()}
+                    aria-invalid={!!showPwErr}
                   />
                   <button
                     type="button"
@@ -151,7 +190,28 @@ export function AuthScreen() {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {showPwErr && <p className="text-xs text-red-400">{pwErr}</p>}
               </div>
+            )}
+
+            {mode === 'signup' && (
+              <>
+                <PasswordChecklist password={password} email={email} name={username} />
+                <div className="space-y-2">
+                  <Label htmlFor="auth-confirm" className="text-slate-300">Confirm password</Label>
+                  <Input
+                    id="auth-confirm"
+                    type={showPassword ? 'text' : 'password'}
+                    value={confirm}
+                    onChange={e => setConfirm(e.target.value)}
+                    onBlur={() => setTouched(t => ({ ...t, confirm: true }))}
+                    className="bg-slate-950 border-slate-700 text-white"
+                    autoComplete="new-password"
+                    aria-invalid={!!showConfirmErr}
+                  />
+                  {showConfirmErr && <p className="text-xs text-red-400">{confirmErr}</p>}
+                </div>
+              </>
             )}
 
             {message && (
@@ -165,7 +225,7 @@ export function AuthScreen() {
             )}
 
             <Button
-              onClick={handleSubmit}
+              type="submit"
               disabled={loading}
               className="w-full bg-amber-600 hover:bg-amber-700 text-white"
             >
@@ -173,25 +233,26 @@ export function AuthScreen() {
                mode === 'login' ? 'Sign in' :
                mode === 'signup' ? 'Create account' : 'Send reset email'}
             </Button>
+            </form>
 
-            <div className="flex flex-col gap-2 pt-2 text-sm text-center">
+            <div className="flex flex-col gap-2 pt-4 text-sm text-center">
               {mode === 'login' && (
                 <>
-                  <button onClick={() => { setMode('forgot'); setMessage(null) }} className="text-slate-400 hover:text-amber-400 transition-colors">
+                  <button type="button" onClick={() => switchMode('forgot')} className="text-slate-400 hover:text-amber-400 transition-colors">
                     Forgot password?
                   </button>
-                  <button onClick={() => { setMode('signup'); setMessage(null) }} className="text-slate-400 hover:text-amber-400 transition-colors">
+                  <button type="button" onClick={() => switchMode('signup')} className="text-slate-400 hover:text-amber-400 transition-colors">
                     Don't have an account? Sign up
                   </button>
                 </>
               )}
               {mode === 'signup' && (
-                <button onClick={() => { setMode('login'); setMessage(null) }} className="text-slate-400 hover:text-amber-400 transition-colors">
+                <button type="button" onClick={() => switchMode('login')} className="text-slate-400 hover:text-amber-400 transition-colors">
                   Already have an account? Sign in
                 </button>
               )}
               {mode === 'forgot' && (
-                <button onClick={() => { setMode('login'); setMessage(null) }} className="text-slate-400 hover:text-amber-400 transition-colors">
+                <button type="button" onClick={() => switchMode('login')} className="text-slate-400 hover:text-amber-400 transition-colors">
                   Back to sign in
                 </button>
               )}

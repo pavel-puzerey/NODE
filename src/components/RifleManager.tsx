@@ -7,6 +7,9 @@ import { Plus, Edit, Trash2, Save, X, Camera, ChevronDown, ChevronUp, Circle } f
 import { Rifle, Barrel } from '../types';
 import { generateId } from '../utils/id';
 import { useToast } from './ui/toast';
+import { CloseButton } from './ui/CloseButton';
+import { AutoInput } from './ui/AutoInput';
+import { CALIBERS, TRIGGERS, CHASSIS, FACTORY_BOLT, FACTORY_GAS, ACTIONS_BOLT, ACTIONS_GAS, BARREL_BRANDS, BARREL_TWIST, BARREL_CONTOURS, BARREL_MATERIALS, BARREL_THREADING } from '../data/autofill';
 
 // ── Shared warm class strings ─────────────────────────────────────────────────
 const INPUT_CLS  = 'bg-[#201e1b] border-[#2a2520] text-[#C9A84C] placeholder:text-[#4a4238]';
@@ -19,30 +22,55 @@ interface RifleFieldsProps {
   onChange: (field: keyof Rifle, value: string | number) => void;
 }
 
-const SharedFields = ({ data, onChange }: RifleFieldsProps) => (
+// A factory rifle is stored with chassis "Factory", so no separate stock or chassis is asked for.
+const FACTORY = 'Factory';
+const isFactoryBuild = (d: Partial<Rifle>) => (d.chassis || '').trim().toLowerCase() === FACTORY.toLowerCase();
+
+const SharedFields = ({ data, onChange }: RifleFieldsProps) => {
+  const factory = isFactoryBuild(data);
+  const gas = (data as any).rifleType === 'gas';
+  return (
   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
     <div className="space-y-1">
+      <Label className={LABEL_CLS}>Build</Label>
+      <select value={factory ? 'factory' : 'custom'} onChange={(e) => onChange('chassis', e.target.value === 'factory' ? FACTORY : '')} className={SELECT_CLS} aria-label="Factory or custom build">
+        <option value="custom">Custom build</option>
+        <option value="factory">Factory rifle</option>
+      </select>
+    </div>
+    <div className="space-y-1">
       <Label className={LABEL_CLS}>Caliber</Label>
-      <Input value={data.caliber || ''} onChange={(e) => onChange('caliber', e.target.value)} className={INPUT_CLS} placeholder="6.5 Creedmoor" />
+      <AutoInput value={data.caliber || ''} onChange={(v) => onChange('caliber', v)} options={CALIBERS} className={INPUT_CLS} placeholder="6.5 Creedmoor" />
     </div>
-    <div className="space-y-1">
-      <Label className={LABEL_CLS}>Action / Model</Label>
-      <Input value={data.action || ''} onChange={(e) => onChange('action', e.target.value)} className={INPUT_CLS} placeholder={(data as any).rifleType === 'gas' ? 'CMMG Resolute' : 'Zermatt Origin'} />
+    <div className={`space-y-1 ${factory ? 'md:col-span-2' : ''}`}>
+      <Label className={LABEL_CLS}>{factory ? 'Make & Model' : 'Action / Model'}</Label>
+      <AutoInput value={data.action || ''} onChange={(v) => onChange('action', v)} className={INPUT_CLS}
+        options={factory ? (gas ? FACTORY_GAS : FACTORY_BOLT).map(f => f.name) : (gas ? ACTIONS_GAS : ACTIONS_BOLT)}
+        onPick={(v) => {
+          if (!factory || data.caliber) return;
+          const hit = (gas ? FACTORY_GAS : FACTORY_BOLT).find(f => f.name === v);
+          if (hit?.cal?.[0]) onChange('caliber', hit.cal[0]);
+        }}
+        placeholder={factory ? (gas ? 'Ruger SFAR' : 'Tikka T3x TAC A1') : (gas ? 'CMMG Resolute' : 'Zermatt Origin')} />
     </div>
-    <div className="space-y-1">
-      <Label className={LABEL_CLS}>Chassis / Stock</Label>
-      <Input value={data.chassis || ''} onChange={(e) => onChange('chassis', e.target.value)} className={INPUT_CLS} placeholder={(data as any).rifleType === 'gas' ? 'Magpul PRS' : 'MDT ACC Elite'} />
-    </div>
+    {!factory && (
+      <div className="space-y-1">
+        <Label className={LABEL_CLS}>Chassis / Stock</Label>
+        <AutoInput value={data.chassis || ''} onChange={(v) => onChange('chassis', v)} options={CHASSIS} className={INPUT_CLS} placeholder={gas ? 'Magpul PRS' : 'MDT ACC Elite'} />
+      </div>
+    )}
     <div className="space-y-1">
       <Label className={LABEL_CLS}>Trigger</Label>
-      <Input value={data.trigger || ''} onChange={(e) => onChange('trigger', e.target.value)} className={INPUT_CLS} placeholder={(data as any).rifleType === 'gas' ? 'Geissele SSA-E' : 'TriggerTech Diamond'} />
+      <AutoInput value={data.trigger || ''} onChange={(v) => onChange('trigger', v)} options={TRIGGERS} className={INPUT_CLS}
+        placeholder={factory ? 'Factory trigger, or the one fitted' : (gas ? 'Geissele SSA-E' : 'TriggerTech Diamond')} />
     </div>
     <div className="space-y-1">
       <Label className={LABEL_CLS}>Trigger Weight (lbs)</Label>
       <Input type="number" step="0.1" value={(data as any).triggerWeightLbs || ''} onChange={(e) => onChange('triggerWeightLbs' as any, parseFloat(e.target.value))} className={INPUT_CLS} placeholder="2.5" />
     </div>
   </div>
-);
+  );
+};
 
 const GasFields = ({ data, onChange }: RifleFieldsProps) => (
   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -110,7 +138,7 @@ function BarrelForm({ initial, onSave, onCancel, label }: {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
         <div className="space-y-1">
           <Label className={LABEL_CLS}>Brand *</Label>
-          <Input value={d.brand} onChange={e => set('brand', e.target.value)} className={INPUT_CLS} placeholder="e.g. Bartlein, Proof Research" />
+          <AutoInput value={d.brand} onChange={v => set('brand', v)} options={BARREL_BRANDS} className={INPUT_CLS} placeholder="e.g. Bartlein, Proof Research" />
         </div>
         <div className="space-y-1">
           <Label className={LABEL_CLS}>Length (in) *</Label>
@@ -118,19 +146,19 @@ function BarrelForm({ initial, onSave, onCancel, label }: {
         </div>
         <div className="space-y-1">
           <Label className={LABEL_CLS}>Twist Rate</Label>
-          <Input value={d.twist} onChange={e => set('twist', e.target.value)} className={INPUT_CLS} placeholder='e.g. 1:8"' />
+          <AutoInput value={d.twist} onChange={v => set('twist', v)} options={BARREL_TWIST} className={INPUT_CLS} placeholder='e.g. 1:8"' />
         </div>
         <div className="space-y-1">
           <Label className={LABEL_CLS}>Contour</Label>
-          <Input value={d.contour} onChange={e => set('contour', e.target.value)} className={INPUT_CLS} placeholder="e.g. Sendero, Palma, M24" />
+          <AutoInput value={d.contour} onChange={v => set('contour', v)} options={BARREL_CONTOURS} className={INPUT_CLS} placeholder="e.g. Sendero, Palma, M24" />
         </div>
         <div className="space-y-1">
           <Label className={LABEL_CLS}>Material</Label>
-          <Input value={d.material} onChange={e => set('material', e.target.value)} className={INPUT_CLS} placeholder="e.g. 416R SS, Carbon Fibre" />
+          <AutoInput value={d.material} onChange={v => set('material', v)} options={BARREL_MATERIALS} className={INPUT_CLS} placeholder="e.g. 416R SS, Carbon Fibre" />
         </div>
         <div className="space-y-1">
           <Label className={LABEL_CLS}>Threading</Label>
-          <Input value={d.threading} onChange={e => set('threading', e.target.value)} className={INPUT_CLS} placeholder="e.g. 5/8-24, 3/4-24" />
+          <AutoInput value={d.threading} onChange={v => set('threading', v)} options={BARREL_THREADING} className={INPUT_CLS} placeholder="e.g. 5/8-24, 3/4-24" />
         </div>
         <div className="space-y-1">
           <Label className={LABEL_CLS}>Installed Date</Label>
@@ -576,10 +604,11 @@ export function RifleManager({ rifles, setRifles, sessions = [], ammo = [] }: Ri
 
       {/* ── Add form ────────────────────────────────────────────────── */}
       {isAdding && (
-        <div className="rounded-lg border-2 border-dashed p-5 space-y-4" style={{ borderColor: '#2a2520', backgroundColor: '#111110' }}>
-          <p className="text-xs font-bold tracking-widest uppercase" style={{ color: '#C9A84C' }}>Add New Rifle</p>
+        <div className="relative rounded-lg border-2 border-dashed p-5 space-y-4" style={{ borderColor: '#2a2520', backgroundColor: '#111110' }}>
+          <CloseButton onClick={() => setIsAdding(false)} label="Close form" />
+          <p className="text-xs font-bold tracking-widest uppercase pr-8" style={{ color: '#C9A84C' }}>Add New Rifle</p>
           <SharedFields data={{ ...newRifle, rifleType: rifleTypeFilter } as any}
-            onChange={(f, v) => setNewRifle({ ...newRifle, [f]: v, rifleType: rifleTypeFilter } as any)} />
+            onChange={(f, v) => setNewRifle((prev: any) => ({ ...prev, [f]: v, rifleType: rifleTypeFilter }))} />
           {rifleTypeFilter === 'gas' && (
             <div className="border-t pt-3" style={{ borderColor: '#2a2520' }}>
               <p className="text-[10px] text-[#786040] uppercase tracking-widest mb-3">Gas System</p>
@@ -669,7 +698,7 @@ export function RifleManager({ rifles, setRifles, sessions = [], ammo = [] }: Ri
                       <Button size="sm" onClick={saveEdit} className="bg-amber-600 hover:bg-amber-700 p-1 h-8 w-8"><Save className="w-4 h-4" /></Button>
                     </div>
                   </div>
-                  <SharedFields data={editForm as any} onChange={(f, v) => setEditForm({ ...editForm, [f]: v })} />
+                  <SharedFields data={editForm as any} onChange={(f, v) => setEditForm((prev: any) => ({ ...prev, [f]: v }))} />
                   {((editForm as any).rifleType === 'gas') && (
                     <div className="border-t pt-3" style={{ borderColor: '#2a2520' }}>
                       <p className="text-[10px] text-[#786040] uppercase tracking-widest mb-3">Gas System</p>
@@ -719,7 +748,9 @@ export function RifleManager({ rifles, setRifles, sessions = [], ammo = [] }: Ri
                           </span>
                         </div>
                         <div className="flex flex-wrap gap-x-4 gap-y-0.5 mt-0.5 text-xs">
-                          {rifle.chassis && <span><span style={{ color: '#8a7a6a' }}>Chassis: </span><span style={{ color: '#c4b090' }}>{rifle.chassis}</span></span>}
+                          {rifle.chassis && (isFactoryBuild(rifle)
+                            ? <span><span style={{ color: '#8a7a6a' }}>Build: </span><span style={{ color: '#c4b090' }}>Factory</span></span>
+                            : <span><span style={{ color: '#8a7a6a' }}>Chassis: </span><span style={{ color: '#c4b090' }}>{rifle.chassis}</span></span>)}
                           {rifle.trigger && <span><span style={{ color: '#8a7a6a' }}>Trigger: </span><span style={{ color: '#c4b090' }}>{rifle.trigger}</span></span>}
                           {/* Active barrel summary */}
                           {activeBarrel && (
@@ -766,7 +797,7 @@ export function RifleManager({ rifles, setRifles, sessions = [], ammo = [] }: Ri
                             style={{ width: 72, height: 'auto', cursor: 'zoom-in', border: '1px solid #2a2520', backgroundColor: '#0e0d0b' }}
                             className="object-contain rounded block" />
                           {hoveredRifleId === rifle.id && (
-                            <div className="absolute z-50 bottom-0 right-full mr-2 pointer-events-none" style={{ width: 440, maxWidth: '60vw' }}>
+                            <div className="absolute z-50 bottom-0 right-full mr-2 pointer-events-none" style={{ width: 220 }}>
                               <img src={rifleImages[rifle.id]} alt="Rifle enlarged"
                                 className="w-full h-auto object-contain rounded-lg"
                                 style={{ border: '1px solid #2a2520', backgroundColor: '#0e0d0b', boxShadow: '0 8px 32px rgba(0,0,0,0.9)' }} />

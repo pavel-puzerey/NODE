@@ -7,6 +7,7 @@ import { Trash2, ChevronDown, ChevronUp, Plus, Wrench } from 'lucide-react';
 import { Rifle } from '../types';
 import { useCleaningLog, CleaningEntry } from '../hooks/useSupabaseData';
 import { RowHeader, Cell } from './ui/RowGrid';
+import { CloseButton } from './ui/CloseButton';
 
 const CLEAN_COLS = '16px 130px 84px minmax(0,1fr) 56px';
 const CLEAN_COLS_SM = '16px 112px minmax(0,1fr) 56px';
@@ -120,8 +121,9 @@ export function CleaningLog({ rifles }: CleaningLogProps) {
         <div className="space-y-4">
           {/* Add entry form */}
           {adding ? (
-            <div className="border border-slate-700 rounded-lg p-4 bg-slate-900 space-y-3">
-              <p className="text-sm font-semibold text-white">Log Cleaning — {selectedRifle?.caliber}</p>
+            <div className="relative border border-slate-700 rounded-lg p-4 bg-slate-900 space-y-3">
+              <CloseButton onClick={() => setAdding(false)} label="Close form" />
+              <p className="text-sm font-semibold text-white pr-8">Log Cleaning — {selectedRifle?.caliber}</p>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div className="space-y-1">
                   <Label className="text-xs text-slate-400">Date</Label>

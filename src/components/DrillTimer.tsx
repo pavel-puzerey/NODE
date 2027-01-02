@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { NumInput } from './ui/input';
 import { Play, Square, Plus, Trash2, Volume2, Upload } from 'lucide-react';
 import {
   useTimerSettings, SoundEngine, PRESETS, MAX_CUSTOM_SOUND_BYTES,
@@ -213,11 +214,11 @@ export function DrillTimer({ drillName, initialPar, onClose }: {
           <fieldset disabled={running} className={`space-y-4 ${running ? 'opacity-50' : ''}`}>
             <div className="grid grid-cols-2 gap-3">
               <label className="space-y-1 text-xs text-slate-400">Par time (seconds)
-                <input type="number" min={1} max={3600} value={settings.parSeconds}
+                <NumInput type="number" min={1} max={3600} value={settings.parSeconds}
                   onChange={e => update({ parSeconds: Math.max(1, Number(e.target.value) || 1) })} className={`${fieldCls} w-full`} />
               </label>
               <label className="space-y-1 text-xs text-slate-400">Start delay (seconds)
-                <input type="number" min={0} max={30} value={settings.startDelay}
+                <NumInput type="number" min={0} max={30} value={settings.startDelay}
                   onChange={e => update({ startDelay: Math.max(0, Number(e.target.value) || 0) })} className={`${fieldCls} w-full`} />
               </label>
             </div>
@@ -243,7 +244,7 @@ export function DrillTimer({ drillName, initialPar, onClose }: {
                   <div className="flex items-center justify-between">
                     <label className="flex items-center gap-2 text-xs text-slate-400">
                       At
-                      <input type="number" min={1} max={Math.max(1, settings.parSeconds - 1)} value={w.atRemaining}
+                      <NumInput type="number" min={1} max={Math.max(1, settings.parSeconds - 1)} value={w.atRemaining}
                         onChange={e => updateWarning(w.id, { atRemaining: Math.max(1, Number(e.target.value) || 1) })}
                         className={`${fieldCls} w-20`} />
                       s remaining

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { X, Send, CheckCircle, MessageSquare } from 'lucide-react';
 import { Button } from '../components/ui/button';
+import { useBackClose } from '../utils/backNav';
 
 interface FeedbackModalProps {
   onClose: () => void;
@@ -9,6 +10,7 @@ interface FeedbackModalProps {
 const CATEGORIES = ['Bug Report', 'Feature Request', 'UI Improvement', 'General Feedback'];
 
 export function FeedbackModal({ onClose }: FeedbackModalProps) {
+  useBackClose(true, onClose);
   const [category, setCategory] = useState('General Feedback');
   const [message, setMessage] = useState('');
   const [email, setEmail] = useState('');

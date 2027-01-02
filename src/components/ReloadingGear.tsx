@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
+import { AutoInput } from './ui/AutoInput';
+import { GEAR } from '../data/autofill';
 import { Label } from '../components/ui/label';
 import { Card, CardContent, CardHeader, CardTitle } from '../components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select';
@@ -8,6 +10,7 @@ import { Plus, Trash2, Save, X, Edit, Package } from 'lucide-react';
 import { GearItem } from '../types';
 import { generateId } from '../utils/id';
 import { RowHeader } from './ui/RowGrid';
+import { CloseButton } from './ui/CloseButton';
 
 const GEAR_COLS = '210px minmax(0,1.5fr) minmax(0,1.7fr) 72px';
 
@@ -55,8 +58,9 @@ interface GearFormProps {
 
 function GearForm({ formData, setFormData, onSave, onCancel, isEditing, lockType }: GearFormProps) {
   return (
-    <div className="p-4 bg-slate-900 border border-amber-900/40 rounded-md space-y-4">
-      <h3 className="text-sm font-semibold text-white">{isEditing ? 'Edit Gear' : 'Add New Gear'}</h3>
+    <div className="relative p-4 bg-slate-900 border border-amber-900/40 rounded-md space-y-4">
+      <CloseButton onClick={onCancel} label="Close form" />
+      <h3 className="text-sm font-semibold text-white pr-8">{isEditing ? 'Edit Gear' : 'Add New Gear'}</h3>
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         <div className="space-y-2">
           <Label className="text-slate-300">Gear Type</Label>
@@ -77,18 +81,20 @@ function GearForm({ formData, setFormData, onSave, onCancel, isEditing, lockType
         </div>
         <div className="space-y-2">
           <Label className="text-slate-300">Brand</Label>
-          <Input
+          <AutoInput
             value={formData.brand || ''}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, brand: e.target.value })}
+            onChange={(v: string) => setFormData({ ...formData, brand: v })}
+            options={Object.keys(GEAR[formData.gearType || ''] || {})}
             className="bg-slate-950 border-slate-700 text-white h-9"
             placeholder={BRAND_PLACEHOLDERS[formData.gearType || ''] || 'Brand'}
           />
         </div>
         <div className="space-y-2">
           <Label className="text-slate-300">Model</Label>
-          <Input
+          <AutoInput
             value={formData.model || ''}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => setFormData({ ...formData, model: e.target.value })}
+            onChange={(v: string) => setFormData({ ...formData, model: v })}
+            options={(() => { const byBrand = GEAR[formData.gearType || ''] || {}; const key = Object.keys(byBrand).find(k => k.toLowerCase() === (formData.brand || '').trim().toLowerCase()); return key ? byBrand[key] : Object.values(byBrand).flat(); })()}
             className="bg-slate-950 border-slate-700 text-white h-9"
             placeholder={MODEL_PLACEHOLDERS[formData.gearType || ''] || 'Model'}
           />
@@ -213,10 +219,6 @@ export function ReloadingGear({ gear, setGear }: ReloadingGearProps) {
     setEditingId(null);
   };
 
-  // Alphabetical by type, then brand and model (display order only)
-  const sortedGear = [...gear].sort((a, b) =>
-    `${a.gearType} ${a.brand} ${a.model}`.localeCompare(`${b.gearType} ${b.brand} ${b.model}`, undefined, { sensitivity: 'base', numeric: true }));
-
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -241,7 +243,7 @@ export function ReloadingGear({ gear, setGear }: ReloadingGearProps) {
 
       <div className="space-y-2">
         {gear.length > 0 && <RowHeader cols={GEAR_COLS} labels={['Type', 'Item', 'Details', '']} />}
-        {sortedGear.map((item) => (
+        {gear.map((item) => (
           <div key={item.id}>
             {editingId === item.id ? (
               /* Inline edit form replaces the item row */

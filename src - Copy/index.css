@@ -1,0 +1,73 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --accent:        180 134 58;
+    --accent-light:  201 168 76;
+    --accent-dim:    90 67 29;
+    --bronze:        #C9A84C;
+    --tungsten:      #0a0a0a;
+
+    /* shadcn/ui semantic tokens — dark theme */
+    --background:       0 0% 4%;
+    --foreground:       45 55% 55%;
+
+    --card:             0 0% 6%;
+    --card-foreground:  45 55% 55%;
+
+    --popover:          0 0% 6%;
+    --popover-foreground: 45 55% 55%;
+
+    --primary:          40 70% 50%;
+    --primary-foreground: 0 0% 5%;
+
+    --secondary:        0 0% 10%;
+    --secondary-foreground: 45 40% 50%;
+
+    --muted:            0 0% 10%;
+    --muted-foreground: 45 20% 40%;
+
+    --accent-ui:        0 0% 12%;
+    --accent-foreground: 45 55% 55%;
+
+    --destructive:      0 62% 40%;
+    --destructive-foreground: 0 0% 95%;
+
+    --border:           0 0% 14%;
+    --input:            0 0% 14%;
+    --ring:             40 70% 50%;
+
+    --radius: 0.5rem;
+  }
+
+  body {
+    background-color: #0a0a0a;
+    color: #C9A84C;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  h1, h2, h3, h4, h5, h6 { color: #C9A84C; }
+
+  input, textarea, select {
+    color: #C9A84C;
+  }
+
+  /* Remap white text to bronze throughout the app */
+  .text-white {
+    color: #C9A84C !important;
+  }
+}
+
+@layer components {
+  .card-tactical {
+    background-color: #111008;
+    border-color: #2a2520;
+  }
+
+  .card-tactical .card-header,
+  .card-tactical .card-title {
+    color: #C9A84C;
+  }
+}

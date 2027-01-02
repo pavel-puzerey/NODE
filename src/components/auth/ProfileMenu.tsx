@@ -8,6 +8,7 @@ import {
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '../ui/dropdown-menu'
 import { User, LogOut, Check } from 'lucide-react'
+import { passwordError } from '../../utils/validation'
 
 interface ProfileMenuProps {
   onThemeChange: (theme: string, accent: string, darkMode: boolean) => void
@@ -35,8 +36,9 @@ export function ProfileMenu({ onThemeChange, currentTheme, currentAccent, darkMo
   }
 
   const handleSavePassword = async () => {
-    if (!newPassword || newPassword.length < 6) {
-      setPasswordMsg('Min 6 characters')
+    const problem = passwordError(newPassword, { email: user?.email, name: profile?.username })
+    if (problem) {
+      setPasswordMsg(problem)
       return
     }
     const { error } = await supabase.auth.updateUser({ password: newPassword })
