@@ -28,7 +28,7 @@ import { UserSettings } from './types';
 import {
   Target, Package, Calendar, Settings as SettingsIcon, Shield, Search,
   BarChart3, Menu, X, Crosshair, Wrench, Gauge, MessageSquare, ListChecks,
-  Layers, FlaskConical, BookOpen, ChevronRight, Timer, StickyNote, Home, Sun, Moon, Trophy,
+  Layers, FlaskConical, BookOpen, ChevronRight, Timer, StickyNote, Home, Sun, Moon, Trophy, Compass,
 } from 'lucide-react';
 import { Button } from './components/ui/button';
 import { useState } from 'react';
@@ -165,37 +165,38 @@ function AppInner() {
     applyTheme(theme, accent, darkMode);
   };
 
+  // Three first-class areas, ordered the way a shooter works: make ammo -> own gear -> use it.
   const navGroups = [
-    { label: 'Equipment', items: [
-      { id: 'rifles',      label: 'Rifles',          icon: Target      },
-      { id: 'glass',       label: 'Optics',          icon: Search      },
-      { id: 'accessories', label: 'Accessories',     icon: Shield      },
-      { id: 'gear',        label: 'Reloading Gear',  icon: Layers      },
-      { id: 'ammo',        label: 'Ammo Inventory',  icon: Package     },
-      { id: 'torque',      label: 'Torque Specs',    icon: Gauge       },
+    { label: 'Reloading & Ammo', items: [
+      { id: 'gear',          label: 'Reloading Gear', icon: Layers       },
+      { id: 'loads',         label: 'Load Recipes',   icon: FlaskConical },
+      { id: 'brass-labeler', label: 'Brass Labeler',  icon: BookOpen     },
+      { id: 'analysis',      label: 'Load Analysis',  icon: BarChart3    },
+      { id: 'ammo',          label: 'Ammo Inventory', icon: Package      },
     ]},
-    { label: 'Shooting', items: [
-      { id: 'dope',     label: 'DOPE',           icon: Crosshair  },
-      { id: 'range',    label: 'Range Session',  icon: Target     },
-      { id: 'calendar', label: 'Match Calendar', icon: Calendar   },
-      { id: 'stats',    label: 'Match Statistics', icon: Trophy   },
-      { id: 'drills',    label: 'Drill Center',   icon: Timer      },
+    { label: 'Gear', items: [
+      { id: 'rifles',      label: 'Rifles',       icon: Target     },
+      { id: 'glass',       label: 'Optics',       icon: Search     },
+      { id: 'accessories', label: 'Accessories',  icon: Shield     },
+      { id: 'torque',      label: 'Torque Specs', icon: Gauge      },
+      { id: 'cleaning',    label: 'Cleaning Log', icon: Wrench     },
     ]},
-    { label: 'Load Development', items: [
-      { id: 'loads',         label: 'Load Recipes',  icon: FlaskConical },
-      { id: 'analysis',      label: 'Load Analysis', icon: BarChart3    },
-      { id: 'brass-labeler', label: 'Brass Labeler', icon: BookOpen     },
-    ]},
-    { label: 'Maintenance', items: [
-      { id: 'cleaning',   label: 'Cleaning Log', icon: Wrench      },
-      { id: 'checklists', label: 'Checklists',   icon: ListChecks  },
-      { id: 'notebook',   label: 'Notebook',     icon: StickyNote  },
+    { label: 'Activities', items: [
+      { id: 'dope',     label: 'DOPE',             icon: Crosshair  },
+      { id: 'range',    label: 'Range Session',    icon: Target     },
+      { id: 'calendar', label: 'Match Calendar',   icon: Calendar   },
+      { id: 'stats',    label: 'Match Statistics', icon: Trophy     },
+      { id: 'drills',   label: 'Drill Center',     icon: Timer      },
+      { id: 'checklists', label: 'Checklists',     icon: ListChecks },
+      { id: 'notebook', label: 'Notebook',         icon: StickyNote },
     ]},
     { label: 'System', items: [
       { id: 'settings', label: 'Data Management',  icon: SettingsIcon  },
       { id: 'feedback', label: 'Submit Feedback',  icon: MessageSquare },
     ]},
   ];
+  const areas = navGroups.filter(g => g.label !== 'System');
+  const lastInArea = useRef<Record<string, string>>({});
 
   const allItems = navGroups.flatMap(g => g.items);
   useEffect(() => {
@@ -212,6 +213,13 @@ function AppInner() {
   };
   const activeLabel = allItems.find(i => i.id === activeTab)?.label ?? '';
   const activeGroup = navGroups.find(g => g.items.some(i => i.id === activeTab))?.label ?? '';
+  const activeArea = areas.find(g => g.label === activeGroup);
+  if (activeArea && activeTab) lastInArea.current[activeArea.label] = activeTab;
+  const openArea = (label: string) => {
+    const ar = areas.find(g => g.label === label)!;
+    const last = lastInArea.current[label];
+    setActiveTab(last && ar.items.some(i => i.id === last) ? last : ar.items[0].id);
+  };
 
   return (
     <div className="min-h-screen text-slate-100 font-sans">
@@ -246,6 +254,7 @@ function AppInner() {
 
         {/* Nav groups */}
         <nav className="flex-1 overflow-y-auto py-5 px-3 space-y-7">
+          <div className="space-y-0.5">
           <button
             onClick={() => { setActiveTab(''); setSidebarOpen(false); }}
             className={`relative w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition-all text-left ${
@@ -256,6 +265,14 @@ function AppInner() {
             <Home className="h-3.5 w-3.5 flex-shrink-0" />
             <span className="text-[13px] font-medium">Home</span>
           </button>
+          <button
+            onClick={() => { setTourOpen(true); setSidebarOpen(false); }}
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-md text-sm transition-all text-left text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]"
+          >
+            <Compass className="h-3.5 w-3.5 flex-shrink-0" />
+            <span className="text-[13px] font-medium">Tour</span>
+          </button>
+          </div>
           {navGroups.map((group) => (
             <div key={group.label}>
               <p className="text-[9px] font-bold tracking-[0.2em] uppercase text-amber-600/70 px-3 mb-1.5">
@@ -328,28 +345,25 @@ function AppInner() {
             </div>
 
             {/* Centre: global search */}
+            <div className="flex-1 min-w-0 flex justify-end sm:flex-none sm:justify-start sm:w-[17rem]">
             <GlobalSearch
               modules={allItems}
               sources={searchSources}
               onNavigate={goTo}
               onOpen={() => setSearchEpoch(e => e + 1)}
             />
+            </div>
 
             {/* Right: active section label + profile */}
             <div className="flex items-center gap-3">
-              {activeLabel && (
-                <span className="inline-flex items-center gap-1 text-[11px] tracking-[0.18em] uppercase text-slate-500 font-medium">
-                  {activeLabel}
-                  <button
-                    onClick={() => setActiveTab('')}
-                    aria-label={`Close ${activeLabel} and go to the front page`}
-                    title="Close and go to the front page"
-                    className="p-1 -mr-1 rounded-md text-slate-500 hover:text-slate-100 hover:bg-white/[0.08] transition-colors"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                </span>
-              )}
+              <button
+                onClick={() => setActiveTab('')}
+                aria-label="Go to the front page"
+                title="Home"
+                className={`p-1.5 rounded-md transition-colors hover:bg-white/[0.06] ${activeTab === '' ? 'text-amber-400' : 'text-slate-500 hover:text-slate-200'}`}
+              >
+                <Home className="h-4 w-4" />
+              </button>
               <div className="w-px h-5 bg-white/[0.08] hidden sm:block" />
               <button
                 onClick={toggleTheme}
@@ -358,12 +372,6 @@ function AppInner() {
                 className="text-slate-500 hover:text-slate-200 transition-colors p-1.5 rounded-md hover:bg-white/[0.06]"
               >
                 {darkMode ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-              </button>
-              <button
-                onClick={() => setTourOpen(true)}
-                className="hidden sm:flex text-[10px] font-bold text-amber-400 bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/20 hover:border-amber-500/40 px-2.5 py-1 rounded tracking-widest uppercase transition-all"
-              >
-                Tour
               </button>
               <ProfileMenu
                 onThemeChange={handleThemeChange}
@@ -376,6 +384,42 @@ function AppInner() {
           </div>
         </div>
       </header>
+
+      {/* ── Breadcrumb: Reloading & Ammo > Gear > Activities (each clickable) ── */}
+      <div className="border-b border-white/[0.08]">
+        <div className="max-w-3xl mx-auto px-3 sm:px-6">
+          <nav aria-label="Areas" className="flex items-center justify-center gap-1 sm:gap-4 h-11">
+            {areas.map((ar, i) => {
+              const on = ar.label === activeGroup;
+              return (
+                <span key={ar.label} className="flex items-center gap-1 sm:gap-4 flex-shrink-0">
+                  {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-slate-600 flex-shrink-0" aria-hidden />}
+                  <button
+                    type="button"
+                    onClick={() => openArea(ar.label)}
+                    aria-current={on ? 'page' : undefined}
+                    className={`whitespace-nowrap text-center px-2 sm:px-4 py-1.5 rounded-md text-[10.5px] sm:text-[12.6px] font-bold tracking-[0.02em] sm:tracking-[0.12em] uppercase transition-colors ${
+                      on ? 'bg-amber-500/10 text-amber-400' : 'text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]'}`}
+                  >{ar.label}</button>
+                </span>
+              );
+            })}
+          </nav>
+          {activeArea && (
+            <nav aria-label={`${activeArea.label} sections`} className="flex flex-wrap items-center justify-center sm:justify-between gap-x-0.5 gap-y-1 sm:gap-x-1 pb-2.5">
+              {activeArea.items.map(it => {
+                const on = it.id === activeTab;
+                return (
+                  <button key={it.id} onClick={() => setActiveTab(it.id)} aria-current={on ? 'page' : undefined}
+                    className={`whitespace-nowrap text-center px-2.5 py-1.5 rounded-md text-[12.6px] sm:text-[13.7px] transition-colors ${
+                      on ? 'bg-amber-500/10 text-amber-400' : 'text-slate-500 hover:text-slate-200 hover:bg-white/[0.04]'}`}
+                  >{it.label}</button>
+                );
+              })}
+            </nav>
+          )}
+        </div>
+      </div>
 
       {/* ── Hero / banner area — front page only ───────────────────────────── */}
       {activeTab === '' && (
@@ -416,7 +460,6 @@ function AppInner() {
 
       {/* ── Main content ───────────────────────────────────────────────────── */}
       <main key={activeTab} className="node-page-in max-w-3xl mx-auto px-3 sm:px-6 py-5 sm:py-9" style={{ minHeight: '60vh' }}>
-        {activeGroup && <p className="text-[10px] font-bold tracking-[0.2em] uppercase text-amber-600/70 mb-2">{activeGroup}</p>}
         {activeTab === ''           && <Welcome setActiveTab={setActiveTab} navGroups={navGroups} onTour={() => setTourOpen(true)} rifles={rifles} loads={loads} sessions={sessions} matches={matches} ammo={ammo} />}
         {activeTab === 'rifles'      && <RifleManager rifles={rifles} setRifles={setRifles} sessions={sessions} ammo={ammo} />}
         {activeTab === 'glass'       && <GlassManager glass={glass} setGlass={setGlass} />}
